@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>tcfw116 測試首頁</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, "Microsoft JhengHei", sans-serif;
+      background-color: #f4f6f9;
+      color: #2c3e50;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      padding: 20px;
+    }
+    .card {
+      background: #ffffff;
+      padding: 40px 32px;
+      border-radius: 16px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+      text-align: center;
+      max-width: 480px;
+      width: 100%;
+    }
+    .badge {
+      display: inline-block;
+      background-color: #e6f4ea;
+      color: #137333;
+      font-size: 14px;
+      font-weight: 600;
+      padding: 6px 14px;
+      border-radius: 999px;
+      margin-bottom: 20px;
+    }
+    h1 {
+      font-size: 26px;
+      margin-bottom: 12px;
+    }
+    p {
+      color: #5f6368;
+      line-height: 1.6;
+      margin-bottom: 24px;
+    }
+    button {
+      background-color: #1a73e8;
+      color: #ffffff;
+      border: none;
+      padding: 12px 24px;
+      font-size: 16px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background-color 0.2s;
+    }
+    button:hover {
+      background-color: #1557b0;
+    }
+    #msg {
+      margin-top: 16px;
+      font-size: 14px;
+      color: #1a73e8;
+      min-height: 20px;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="badge">● GitHub Pages 運作正常</div>
+    <h1>tcfw116 測試首頁</h1>
+    <p>看到這個畫面，代表你的專屬網址 <strong>tcfw116.github.io</strong> 已經成功上線。</p>
+    <button onclick="testClick()">測試按鈕互動</button>
+    <div id="msg"></div>
+  </div>
+
+  <script>
+    function testClick() {
+      const now = new Date().toLocaleTimeString('zh-TW');
+      document.getElementById('msg').textContent = `JavaScript 執行正常（測試時間：${now}）`;
+    }
+  </script>
+</body>
+</html>
