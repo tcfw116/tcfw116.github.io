@@ -230,13 +230,13 @@ function afterLogin() {
 }
 function renderChangePwd() {
   var isDrv = S.user && S.user.role === 'DRIVER';
-  var ruleHint = isDrv ? '新密碼（至少 4 位數字，或英數皆可）' : '新密碼（至少 8 碼，含英文字母與數字）';
+  var ruleHint = isDrv ? '新密碼（4 至 8 位數純數字）' : '新密碼（至少 8 碼，含英文字母與數字）';
   $('app').innerHTML = '<div class="login"><div class="card"><h3>🔑 首次登入請修改密碼</h3>' +
     '<div class="warnbar" style="margin-bottom:10px">本帳號等同公務查驗身分，嚴禁外流予他人代為操作。</div>' +
-    '<label>' + ruleHint + '</label><div style="margin-bottom:10px">' + pwField('np', isDrv ? '例如 4 位數以上 PIN 碼' : '') + '</div>' +
+    '<label>' + ruleHint + '</label><div style="margin-bottom:10px">' + pwField('np', isDrv ? '請輸入 4~8 位數字' : '') + '</div>' +
     '<label>再次輸入新密碼</label><div style="margin-bottom:14px">' + pwField('np2', '') + '</div>' +
     '<button class="btn p" style="width:100%;padding:11px" id="cp">確認修改</button></div></div>';
-  if (isDrv) { $('np').inputMode = 'numeric'; $('np2').inputMode = 'numeric'; }
+  if (isDrv) { $('np').inputMode = 'numeric'; $('np2').inputMode = 'numeric'; $('np').maxLength = 8; $('np2').maxLength = 8; }
   $('cp').onclick = function () {
     if ($('np').value !== $('np2').value) return toast('兩次輸入不一致', true);
     call('changePassword', { newPassword: $('np').value }).then(function (r) {
