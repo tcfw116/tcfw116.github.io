@@ -1,84 +1,720 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="zh-TW">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>tcfw116 測試首頁</title>
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: system-ui, -apple-system, "Microsoft JhengHei", sans-serif;
-      background-color: #f4f6f9;
-      color: #2c3e50;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      min-height: 100vh;
-      padding: 20px;
-    }
-    .card {
-      background: #ffffff;
-      padding: 40px 32px;
-      border-radius: 16px;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
-      text-align: center;
-      max-width: 480px;
-      width: 100%;
-    }
-    .badge {
-      display: inline-block;
-      background-color: #e6f4ea;
-      color: #137333;
-      font-size: 14px;
-      font-weight: 600;
-      padding: 6px 14px;
-      border-radius: 999px;
-      margin-bottom: 20px;
-    }
-    h1 {
-      font-size: 26px;
-      margin-bottom: 12px;
-    }
-    p {
-      color: #5f6368;
-      line-height: 1.6;
-      margin-bottom: 24px;
-    }
-    button {
-      background-color: #1a73e8;
-      color: #ffffff;
-      border: none;
-      padding: 12px 24px;
-      font-size: 16px;
-      border-radius: 8px;
-      cursor: pointer;
-      transition: background-color 0.2s;
-    }
-    button:hover {
-      background-color: #1557b0;
-    }
-    #msg {
-      margin-top: 16px;
-      font-size: 14px;
-      color: #1a73e8;
-      min-height: 20px;
-    }
-  </style>
+<base target="_top">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TCFW-116 廚餘清運數位查驗系統</title>
+<style>
+:root{--g:#1b5e20;--gl:#e8f5e9;--b:#0277bd;--bl:#e1f5fe;--w:#ef6c00;--wl:#fff3e0;--r:#c62828;--rl:#ffebee;--bd:#dfe3e8;--bg:#f4f6f8;--tx:#212b36;--mu:#637381}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft JhengHei",sans-serif;background:var(--bg);color:var(--tx);line-height:1.5}
+.top{background:#102a43;color:#fff;padding:9px 14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:50}
+.top b{font-size:15px}.top small{opacity:.8}
+.nav{display:flex;flex-wrap:wrap;gap:6px;padding:10px 14px 0}
+.nav button{border:1px solid #cbd5e1;background:#fff;border-radius:8px;padding:7px 13px;font-weight:700;font-size:13px;cursor:pointer}
+.nav button.on{background:var(--g);color:#fff;border-color:var(--g)}
+.wrap{max-width:1180px;margin:0 auto;padding:12px 14px 40px}
+.card{background:#fff;border:1px solid var(--bd);border-radius:12px;padding:14px;margin-bottom:12px}
+.card h3{margin:0 0 10px;font-size:15px}
+.btn{border:0;border-radius:8px;padding:8px 14px;font-size:13px;font-weight:700;cursor:pointer;background:#fff;border:1px solid #cbd5e1;color:var(--tx)}
+.btn.p{background:var(--g);color:#fff;border-color:var(--g)}.btn.a{background:var(--b);color:#fff;border-color:var(--b)}
+.btn.w{background:var(--w);color:#fff;border-color:var(--w)}.btn.d{background:var(--r);color:#fff;border-color:var(--r)}
+.btn.s{padding:4px 9px;font-size:12px}.btn:disabled{opacity:.5;cursor:not-allowed}
+input,select{font:inherit;padding:7px 9px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;max-width:100%}
+label{font-size:12px;font-weight:700;color:var(--mu);display:block;margin-bottom:3px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:700}
+.pg{background:var(--gl);color:var(--g)}.pb{background:var(--bl);color:var(--b)}.pw{background:var(--wl);color:var(--w)}.pr{background:var(--rl);color:var(--r)}
+table.t{width:100%;border-collapse:collapse;font-size:13px}table.t th,table.t td{border:1px solid #e2e8f0;padding:7px 9px;text-align:left}table.t th{background:#f8fafc}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#102a43;color:#fff;padding:10px 18px;border-radius:10px;z-index:999;max-width:90vw;font-weight:700;box-shadow:0 6px 20px rgba(0,0,0,.3)}
+.toast.bad{background:var(--r)}
+.login{max-width:380px;margin:60px auto;padding:0 14px}
+.pw-wrap{position:relative;display:flex;align-items:center}
+.pw-wrap input{width:100%;padding-right:42px}
+.pw-eye{position:absolute;right:6px;border:0;background:transparent;cursor:pointer;font-size:16px;padding:4px 6px;color:var(--mu)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.ph{width:100%;aspect-ratio:320/190;background:#e2e8f0;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#64748b;font-size:12px;overflow:hidden}
+.ph img{width:100%;display:block}
+.audit{display:grid;grid-template-columns:260px 1fr auto;gap:12px;align-items:center;border:1px solid var(--bd);border-radius:10px;padding:10px;margin-bottom:8px;background:#fff}
+.audit.warn{border-color:#fb923c;background:#fffaf5}
+@media(max-width:760px){.audit{grid-template-columns:1fr}}
+/* driver */
+.drv{max-width:460px;margin:0 auto}
+.cam{background:#0f172a;border-radius:12px;overflow:hidden;position:relative}
+.cam video{width:100%;display:block;max-height:46vh;object-fit:cover;background:#000}
+.cam .tag{position:absolute;top:6px;left:8px;background:rgba(0,0,0,.6);color:#86efac;font-size:11px;padding:2px 7px;border-radius:6px}
+.big{font-size:26px;font-weight:900;text-align:right;color:var(--g);border:1px solid #cbd5e1;border-radius:10px;padding:6px 12px;background:#fff}
+.pad{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.pad button{padding:13px 0;font-size:19px;font-weight:800;border:1px solid #cbd5e1;border-radius:9px;background:#fff;box-shadow:0 1px 0 #cbd5e1}
+.pad button.x{background:#fee2e2;color:#b91c1c;font-size:14px}
+.chips{display:flex;gap:6px}.chips button{flex:1;padding:7px 2px;border:1px solid #cbd5e1;border-radius:8px;background:#f1f5f9;font-weight:700;font-size:12px}
+.chips button.on{background:var(--gl);border-color:var(--g);color:var(--g)}
+.shoot{width:100%;padding:15px;font-size:17px;font-weight:900;background:var(--g);color:#fff;border:0;border-radius:12px}
+.shoot:disabled{opacity:.6}
+.warnbar{background:var(--wl);border:1px solid #fb923c;color:#9a3412;font-weight:700;padding:7px 10px;border-radius:8px;font-size:13px}
+.banner{padding:12px 14px;border-radius:10px;font-weight:800;margin-bottom:12px}
+.banner.ok{background:var(--gl);border:2px solid #2e7d32;color:var(--g)}.banner.bad{background:var(--rl);border:3px solid var(--r);color:#b71c1c}.banner.dr{background:var(--wl);border:2px solid var(--w);color:#9a3412}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:900;display:flex;align-items:center;justify-content:center;padding:14px}
+.modal>div{background:#fff;border-radius:14px;max-width:900px;width:100%;max-height:92vh;overflow:auto;padding:16px}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 </head>
 <body>
-  <div class="card">
-    <div class="badge">● GitHub Pages 運作正常</div>
-    <h1>tcfw116 測試首頁</h1>
-    <p>看到這個畫面，代表你的專屬網址 <strong>tcfw116.github.io</strong> 已經成功上線。</p>
-    <button onclick="testClick()">測試按鈕互動</button>
-    <div id="msg"></div>
-  </div>
+<div id="app"></div>
+<!--GAS_BOOT-->
+<script>
+var GAS_URL = 'https://script.google.com/macros/s/AKfycbwBskjR1jIcx73Q9q-Lqo26ZnC43dwyBkGPWFsfrqr6JoOWsmbqqSU6yj3-SNZLPh8J/exec';
+var IN_GAS = typeof google !== 'undefined' && google.script && google.script.run;
+var BOOT = (function () {
+  if (typeof __GAS_BOOT__ !== 'undefined') return __GAS_BOOT__;
+  var q = {};
+  new URLSearchParams(location.search).forEach(function (v, k) { q[k] = v; });
+  return { params: q, serverNow: Date.now(), baseUrl: location.origin + location.pathname };
+})();
+var S = { token: null, user: null, boot: null, offset: BOOT.serverNow - Date.now() };
+var ROLE_NAME = { DRIVER: '清運司機', VENDOR_ADMIN: '廠商內勤', SCHOOL_VIEWER: '學校檢視', GOV_ADMIN: '立約機關' };
 
-  <script>
-    function testClick() {
-      const now = new Date().toLocaleTimeString('zh-TW');
-      document.getElementById('msg').textContent = `JavaScript 執行正常（測試時間：${now}）`;
+/* ---------- 工具 ---------- */
+function $(i) { return document.getElementById(i); }
+function h(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function srv(fn) {
+  var args = Array.prototype.slice.call(arguments, 1);
+  if (IN_GAS) {
+    return new Promise(function (ok, ng) {
+      var r = google.script.run.withSuccessHandler(ok).withFailureHandler(ng);
+      r[fn].apply(r, args);
+    });
+  }
+  return fetch(GAS_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ fn: fn, args: args }),
+    redirect: 'follow'
+  }).then(function (res) {
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return res.json();
+  }).then(function (j) {
+    if (!j.ok) throw new Error(j.error || '伺服器錯誤');
+    return j.data;
+  });
+}
+function call(a, p) { return srv('api', S.token, a, p || {}); }
+function msg(e) { return String((e && e.message) || e).replace(/^Error:\s*/, '').replace(/^E:/, ''); }
+function isSrvErr(e) { return /^(Error:\s*)?E:/.test(String((e && e.message) || '')); }
+function toast(t, bad) {
+  var d = document.createElement('div'); d.className = 'toast' + (bad ? ' bad' : ''); d.textContent = t;
+  document.body.appendChild(d); setTimeout(function () { d.remove(); }, bad ? 5000 : 2600);
+}
+function uuid() { return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) { var r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }); }
+function r1(n) { return Math.round(n * 10) / 10; }
+function tp(date) {
+  var f = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Taipei', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  var o = {}; f.formatToParts(date).forEach(function (p) { o[p.type] = p.value; });
+  return o;
+}
+function srvNow() { return new Date(Date.now() + S.offset); }
+function todayStr() { var p = tp(srvNow()); return p.year + '-' + p.month + '-' + p.day; }
+function ymOfDate(d) { return d.slice(0, 4) + d.slice(5, 7); }
+function roc(d) { return (Number(d.slice(0, 4)) - 1911) + '/' + d.slice(5, 7) + '/' + d.slice(8, 10); }
+function rocYm(ym) { return (Number(ym.slice(0, 4)) - 1911) + ' 年 ' + ym.slice(4) + ' 月'; }
+function hm(t) { return String(t || '').slice(0, 5); }
+function ymOptions(sel) {
+  var t = todayStr(), y = Number(t.slice(0, 4)), m = Number(t.slice(5, 7)), o = '';
+  for (var i = 0; i < 14; i++) {
+    var v = y + ('0' + m).slice(-2);
+    o += '<option value="' + v + '"' + (v === sel ? ' selected' : '') + '>' + rocYm(v) + '</option>';
+    m--; if (m === 0) { m = 12; y--; }
+  }
+  return o;
+}
+function modal(html) {
+  var d = document.createElement('div'); d.className = 'modal'; d.id = 'modal';
+  d.innerHTML = '<div>' + html + '</div>';
+  d.addEventListener('click', function (e) { if (e.target === d) d.remove(); });
+  document.body.appendChild(d); return d;
+}
+function closeModal() { var m = $('modal'); if (m) m.remove(); }
+
+/* ---------- 照片載入（排隊 + 快取） ---------- */
+var PHOTO = { cache: {}, q: [], run: 0, fetcher: null };
+function photoEl(id, ym) { return '<div class="ph" data-pid="' + h(id) + '" data-ym="' + h(ym) + '">載入中…</div>'; }
+function hydratePhotos(root) {
+  (root || document).querySelectorAll('.ph[data-pid]:not([data-d])').forEach(function (el) {
+    el.setAttribute('data-d', '1');
+    PHOTO.q.push(el); pump();
+  });
+}
+function pump() {
+  while (PHOTO.run < 3 && PHOTO.q.length) {
+    (function (el) {
+      PHOTO.run++;
+      var id = el.dataset.pid, ym = el.dataset.ym;
+      var done = function (u) { el.innerHTML = '<img src="' + u + '">'; PHOTO.run--; pump(); };
+      if (PHOTO.cache[id]) return done(PHOTO.cache[id]);
+      PHOTO.fetcher(id, ym).then(function (u) { PHOTO.cache[id] = u; done(u); }, function (e) { el.textContent = '照片載入失敗'; PHOTO.run--; pump(); });
+    })(PHOTO.q.shift());
+  }
+}
+function setPhotoFetcher() { PHOTO.fetcher = function (id, ym) { return call('getPhoto', { id: id, ym: ym }); }; }
+
+/* ---------- 入口 ---------- */
+function start() {
+  if (BOOT.params && BOOT.params.mode === 'verify') return renderVerify();
+  var tk = localStorage.getItem('tcfw_tk') || sessionStorage.getItem('tcfw_tk');
+  if (tk) {
+    S.token = tk;
+    call('me').then(function (r) { S.user = r.user; afterLogin(); }, function () { S.token = null; renderLogin(); });
+  } else renderLogin();
+}
+function pwField(id, placeholder) {
+  return '<div class="pw-wrap"><input id="' + id + '" type="password"' + (placeholder ? ' placeholder="' + h(placeholder) + '"' : '') + '><button type="button" class="pw-eye" onclick="togglePw(\'' + id + '\', this)" title="顯示/隱藏密碼">👁️</button></div>';
+}
+function togglePw(id, btn) {
+  var el = $(id); if (!el) return;
+  var show = el.type === 'password';
+  el.type = show ? 'text' : 'password';
+  btn.textContent = show ? '🙈' : '👁️';
+}
+function renderLogin() {
+  $('app').innerHTML = '<div class="login"><div class="card"><h3>♻️ TCFW-116 廚餘清運數位查驗系統</h3>' +
+    '<label>帳號（學校：教育部 6 碼學校代號／司機：ZR-xx）</label><input id="ac" style="width:100%;margin-bottom:10px" autocomplete="username">' +
+    '<label>密碼</label><div style="margin-bottom:14px">' + pwField('pw', '') + '</div>' +
+    '<button class="btn p" style="width:100%;padding:11px" id="go">登入</button></div>' +
+    '<div style="font-size:12px;color:var(--mu)">學校帳號僅供唯讀檢視廚餘淨重與過磅照片；嚴禁交由團膳或廠商人員使用，系統留存登入與操作紀錄。</div></div>';
+  $('pw').autocomplete = 'current-password';
+  var go = function () {
+    $('go').disabled = true;
+    srv('login', $('ac').value, $('pw').value).then(function (r) {
+      S.token = r.token; S.user = r.user; S.offset = r.serverNow - Date.now();
+      (r.user.role === 'DRIVER' ? localStorage : sessionStorage).setItem('tcfw_tk', r.token);
+      afterLogin();
+    }, function (e) { toast(msg(e), true); $('go').disabled = false; });
+  };
+  $('go').onclick = go; $('pw').onkeydown = function (e) { if (e.key === 'Enter') go(); };
+}
+function logout() { localStorage.removeItem('tcfw_tk'); sessionStorage.removeItem('tcfw_tk'); stopCam(); location.reload(); }
+function afterLogin() {
+  if (S.user.mustChange) return renderChangePwd();
+  call('bootstrap').then(function (b) {
+    S.boot = b; S.offset = b.serverNow - Date.now(); setPhotoFetcher();
+    shell();
+  }, function (e) { toast(msg(e), true); renderLogin(); });
+}
+function renderChangePwd() {
+  var isDrv = S.user && S.user.role === 'DRIVER';
+  var ruleHint = isDrv ? '新密碼（至少 4 位數字，或英數皆可）' : '新密碼（至少 8 碼，含英文字母與數字）';
+  $('app').innerHTML = '<div class="login"><div class="card"><h3>🔑 首次登入請修改密碼</h3>' +
+    '<div class="warnbar" style="margin-bottom:10px">本帳號等同公務查驗身分，嚴禁外流予他人代為操作。</div>' +
+    '<label>' + ruleHint + '</label><div style="margin-bottom:10px">' + pwField('np', isDrv ? '例如 4 位數以上 PIN 碼' : '') + '</div>' +
+    '<label>再次輸入新密碼</label><div style="margin-bottom:14px">' + pwField('np2', '') + '</div>' +
+    '<button class="btn p" style="width:100%;padding:11px" id="cp">確認修改</button></div></div>';
+  if (isDrv) { $('np').inputMode = 'numeric'; $('np2').inputMode = 'numeric'; }
+  $('cp').onclick = function () {
+    if ($('np').value !== $('np2').value) return toast('兩次輸入不一致', true);
+    call('changePassword', { newPassword: $('np').value }).then(function () { S.user.mustChange = false; toast('密碼已修改'); afterLogin(); }, function (e) { toast(msg(e), true); });
+  };
+}
+function shell() {
+  var u = S.user;
+  $('app').innerHTML = '<div class="top"><div><b>♻️ TCFW-116 廚餘查驗</b> <small>｜' + h(ROLE_NAME[u.role]) + '：' + h(u.name) + '（' + h(u.account) + '）</small></div>' +
+    '<div><span id="clk" style="margin-right:12px;font-size:12px"></span><button class="btn s" onclick="logout()">登出</button></div></div>' +
+    '<div class="nav" id="nav"></div><div class="wrap" id="main"></div>';
+  setInterval(function () { var p = tp(srvNow()); if ($('clk')) $('clk').textContent = roc(p.year + '-' + p.month + '-' + p.day) + ' ' + p.hour + ':' + p.minute + ':' + p.second; }, 1000);
+  var tabs = { DRIVER: [['drv', '📷 過磅拍照']], VENDOR_ADMIN: [['v1', '🔍 每日審單'], ['v2', '🏫 出勤狀態'], ['v3', '🔒 月結鎖帳與列印']], SCHOOL_VIEWER: [['s1', '📅 每日清運檢視']], GOV_ADMIN: [['g1', '📊 全區總覽'], ['g2', '🔓 月結解鎖'], ['g3', '👤 帳號管理'], ['g4', '📜 稽核紀錄']] }[u.role];
+  $('nav').innerHTML = tabs.map(function (t) { return '<button data-t="' + t[0] + '">' + t[1] + '</button>'; }).join('');
+  $('nav').querySelectorAll('button').forEach(function (b) { b.onclick = function () { go(b.dataset.t); }; });
+  go(tabs[0][0]);
+}
+function go(t) {
+  if (t !== 'drv') stopCam();
+  document.querySelectorAll('#nav button').forEach(function (b) { b.classList.toggle('on', b.dataset.t === t); });
+  ({ drv: viewDriver, v1: viewAudit, v2: viewStatus, v3: viewMonth, s1: viewSchool, g1: viewStatus, g2: viewUnlock, g3: viewAccounts, g4: viewAuditLog })[t]();
+}
+
+/* =====================================================================
+ * 司機端
+ * ===================================================================== */
+var D = { car: '', route: '', code: '', cap: 200, tare: 11.5, gross: '0', bucketNo: '01', records: [], stream: null, pos: null, busy: false, fileMode: false };
+function stopCam() { if (D.stream) { D.stream.getTracks().forEach(function (t) { t.stop(); }); D.stream = null; } }
+function getQ() { try { return JSON.parse(localStorage.getItem('tcfw_q') || '[]'); } catch (e) { return []; } }
+function setQ(q) { try { localStorage.setItem('tcfw_q', JSON.stringify(q)); } catch (e) { toast('本機暫存空間不足，請盡速連線補傳', true); } }
+function distM(a, b, c, d) {
+  var R = 6371000, rad = Math.PI / 180, dl = (c - a) * rad, dg = (d - b) * rad;
+  var x = Math.sin(dl / 2) * Math.sin(dl / 2) + Math.cos(a * rad) * Math.cos(c * rad) * Math.sin(dg / 2) * Math.sin(dg / 2);
+  return 2 * R * Math.asin(Math.sqrt(x));
+}
+function viewDriver() {
+  var veh = S.boot.vehicles || [];
+  D.car = localStorage.getItem('tcfw_car') || veh[0] || '';
+  D.route = localStorage.getItem('tcfw_route') || '';
+  if (veh.indexOf(D.car) < 0) D.car = veh[0] || '';
+  D.code = D.code || (S.boot.schools[0] && S.boot.schools[0].schoolCode) || '';
+  $('main').innerHTML = '<div class="drv" id="drv">' +
+    '<div class="card"><div class="row"><div style="flex:1"><label>今日執勤車號（白名單）</label><select id="car" style="width:100%">' + veh.map(function (v) { return '<option' + (v === D.car ? ' selected' : '') + '>' + h(v) + '</option>'; }).join('') + '</select></div></div>' +
+    '<div style="margin-top:8px"><label>清運路線篩選（依廠商規劃順序）</label><div class="chips" id="rchips"></div></div>' +
+    '<div style="margin-top:8px"><label>清運學校　<span id="gpsst" style="color:var(--mu)"></span></label><select id="sch" style="width:100%"></select></div></div>' +
+    '<div class="card" style="margin-top:10px">' +
+    '<input id="ffile" type="file" accept="image/*" capture="environment" style="display:none">' +
+    '<div class="row"><div><label>桶號 #</label><input id="bno" style="width:64px;text-align:center;font-size:18px;font-weight:800"></div>' +
+    '<div style="flex:1"><label>桶規與標準桶重（貼紙標示）</label><div class="chips" id="chips"></div></div>' +
+    '<div><label>桶重 kg</label><input id="tare" type="number" step="0.1" style="width:78px"></div></div>' +
+    '<div style="margin:10px 0 6px;display:flex;justify-content:space-between;font-size:13px;font-weight:700"><span>毛重（磅秤讀數）</span><span>淨重 <b id="net" style="color:var(--b);font-size:17px">0.0</b> kg</span></div>' +
+    '<div class="big" id="gross">0</div><div id="ovw" class="warnbar" style="display:none;margin-top:8px"></div>' +
+    '<div class="pad" style="margin-top:8px">' + ['7', '8', '9', '⌫', '4', '5', '6', 'C', '1', '2', '3', '.'].map(function (k) { return '<button data-k="' + k + '"' + (k === '⌫' || k === 'C' ? ' class="x"' : '') + '>' + k + '</button>'; }).join('') + '<button data-k="0" style="grid-column:span 3">0</button><button data-k="." style="visibility:hidden"></button></div>' +
+    '<button class="shoot" id="shoot" style="margin-top:10px">📸 拍本桶並即時上傳</button><div style="font-size:11px;color:var(--mu);text-align:center;margin-top:5px">點擊後將開啟手機相機現場拍攝（限 5 分鐘內新拍照片）</div></div>' +
+    '<div class="card"><h3 id="lsttl">今日已上傳</h3><div id="lst"></div>' +
+    '<div style="margin-top:8px"><button class="btn s" id="zero">⭕ 本日 0 kg 停餐／無廚餘</button> <span id="qb" class="pill pw" style="display:none"></span></div></div></div>';
+  $('car').onchange = function () { D.car = this.value; localStorage.setItem('tcfw_car', D.car); };
+  $('sch').onchange = function () { D.code = this.value; loadSchoolToday(); };
+  $('bno').oninput = function () { D.bucketNo = this.value; renderCalc(); };
+  $('tare').oninput = function () { D.tare = parseFloat(this.value) || 0; renderCalc(); };
+  document.querySelectorAll('.pad button[data-k]').forEach(function (b) { b.onclick = function () { padKey(b.dataset.k); }; });
+  $('shoot').onclick = pickPhotoAndShoot; $('zero').onclick = shootZero;
+  $('ffile').onchange = function () {
+    var f = this.files[0]; this.value = '';
+    if (!f) return;
+    if (f.lastModified && (Date.now() - f.lastModified) > 300000) {
+      return toast('⛔ 偵測到超過 5 分鐘之舊照片，請現場重新拍攝！', true);
     }
-  </script>
+    shoot(f);
+  };
+  renderChips(); renderRouteChips(); renderSchoolOpts(); startGps(); loadSchoolToday(); renderCalc(); flushQueue();
+  window.addEventListener('online', flushQueue);
+}
+function renderRouteChips() {
+  var opts = [['', '全部'], ['第一台車', '一車(屯)'], ['第二台車', '二車(山)'], ['第三台車', '三車(南)'], ['第四台車', '四車(海)']];
+  $('rchips').innerHTML = opts.map(function (o) {
+    return '<button data-r="' + o[0] + '" class="' + (D.route === o[0] ? 'on' : '') + '">' + o[1] + '</button>';
+  }).join('');
+  $('rchips').querySelectorAll('button').forEach(function (b) {
+    b.onclick = function () {
+      D.route = b.dataset.r; localStorage.setItem('tcfw_route', D.route);
+      renderRouteChips(); renderSchoolOpts(true);
+    };
+  });
+}
+function renderChips() {
+  var opts = [[200, 11.5], [120, 7.2], [60, 4.5]];
+  $('chips').innerHTML = opts.map(function (o) { return '<button data-c="' + o[0] + '" data-t="' + o[1] + '" class="' + (D.cap === o[0] ? 'on' : '') + '">' + o[0] + 'L<br>' + o[1] + 'kg</button>'; }).join('');
+  $('chips').querySelectorAll('button').forEach(function (b) { b.onclick = function () { D.cap = Number(b.dataset.c); D.tare = Number(b.dataset.t); $('tare').value = D.tare; renderChips(); renderCalc(); }; });
+  $('tare').value = D.tare;
+}
+function renderSchoolOpts(forcePick) {
+  var list = S.boot.schools.slice();
+  if (D.route) list = list.filter(function (s) { return s.route === D.route; });
+  if (D.pos) list.forEach(function (s) { s._d = (s.lat != null && s.lng != null) ? distM(D.pos.lat, D.pos.lng, s.lat, s.lng) : null; });
+  if (D.route) {
+    list.sort(function (a, b) { return String(a.routeCode).localeCompare(String(b.routeCode), 'zh-Hant'); });
+  } else if (D.pos) {
+    list.sort(function (a, b) { return (a._d == null ? 1e9 : a._d) - (b._d == null ? 1e9 : b._d); });
+  }
+  var keep = D.code;
+  if (forcePick || !list.some(function (s) { return s.schoolCode === keep; })) {
+    keep = list[0] ? list[0].schoolCode : '';
+    if (keep && keep !== D.code) { D.code = keep; loadSchoolToday(); }
+  }
+  $('sch').innerHTML = list.map(function (s) {
+    var dd = s._d != null ? '（' + (s._d < 1000 ? Math.round(s._d) + 'm' : (s._d / 1000).toFixed(1) + 'km') + '）' : '';
+    var rc = s.routeCode ? s.routeCode + '｜' : '';
+    return '<option value="' + s.schoolCode + '"' + (s.schoolCode === keep ? ' selected' : '') + '>' + rc + s.zone + ' ' + h(s.short) + dd + '</option>';
+  }).join('');
+  if (!D.route && D.pos && list.length && !D._picked) { D._picked = 1; if (list[0]._d != null && list[0]._d < 300 && list[0].schoolCode !== D.code) { D.code = list[0].schoolCode; $('sch').value = D.code; loadSchoolToday(); } }
+}
+function startGps() {
+  if (!navigator.geolocation) { $('gpsst').textContent = '裝置不支援定位'; return; }
+  navigator.geolocation.watchPosition(function (p) {
+    D.pos = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy };
+    if ($('gpsst')) $('gpsst').textContent = '📍定位中 ±' + Math.round(p.coords.accuracy) + 'm';
+    renderSchoolOpts();
+  }, function () { if ($('gpsst')) $('gpsst').textContent = '⚠️ 未取得定位'; }, { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 });
+}
+function pickPhotoAndShoot() {
+  if (D.busy) return;
+  var gross = parseFloat(D.gross) || 0, tare = D.tare, bno = D.bucketNo;
+  if (!D.code || !D.car) return toast('請先選擇車號與學校', true);
+  if (!(gross > tare)) return toast('毛重必須大於桶重', true);
+  if (D.records.some(function (r) { return r.kind === 'BUCKET' && r.bucketNo === ('0' + bno).slice(-2); })) {
+    return toast('今日已有 #' + bno + ' 號桶，若拍不好請先按「重拍」刪除', true);
+  }
+  $('ffile').click();
+}
+function padKey(k) {
+  var g = D.gross;
+  if (k === '⌫') g = g.slice(0, -1) || '0';
+  else if (k === 'C') g = '0';
+  else if (k === '.') { if (g.indexOf('.') < 0) g += '.'; }
+  else { g = (g === '0' ? '' : g) + k; if (g.length > 6) return; }
+  D.gross = g; renderCalc();
+}
+function renderCalc() {
+  var gross = parseFloat(D.gross) || 0, net = Math.max(0, r1(gross - D.tare));
+  $('gross').textContent = D.gross; $('net').textContent = net.toFixed(1); $('bno').value = D.bucketNo;
+  var lim = r1(D.cap * 0.8), w = $('ovw');
+  if (net > lim) { w.style.display = 'block'; w.innerHTML = '⚠️ 淨重 ' + net.toFixed(1) + ' kg 已超過 ' + D.cap + 'L 桶 0.8 倍（' + lim + ' kg）八分滿，請留意職災與溢漏風險（仍可上傳）。'; } else w.style.display = 'none';
+  var q = getQ(); var qb = $('qb'); if (qb) { qb.style.display = q.length ? 'inline-block' : 'none'; qb.textContent = '待補傳 ' + q.length + ' 筆'; }
+}
+function nextNo() {
+  var m = 0; D.records.forEach(function (r) { if (r.kind === 'BUCKET') m = Math.max(m, parseInt(r.bucketNo, 10) || 0); });
+  return ('0' + (m + 1)).slice(-2);
+}
+function loadSchoolToday() {
+  if (!D.code) return;
+  call('driverToday', { schoolCode: D.code }).then(function (r) { D.records = r; D.bucketNo = nextNo(); renderList(); renderCalc(); }, function (e) { toast(msg(e), true); });
+}
+function renderList() {
+  var sc = S.boot.schools.filter(function (s) { return s.schoolCode === D.code; })[0];
+  var rs = D.records.filter(function (r) { return r.kind === 'BUCKET'; });
+  var sum = r1(rs.reduce(function (a, r) { return a + r.net; }, 0));
+  $('lsttl').textContent = (sc ? sc.short : '') + '｜今日已上傳 ' + rs.length + ' 桶，合計 ' + sum + ' kg';
+  $('lst').innerHTML = D.records.length ? D.records.map(function (r) {
+    return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px dashed #e2e8f0;padding:6px 0;font-size:13px"><span>' + (r.kind === 'ZERO' ? '⭕ 停餐 0 kg' : '#' + h(r.bucketNo) + '（毛' + r.gross + '－皮' + r.tare + '）＝ <b>' + r.net + ' kg</b>') + ' <small style="color:var(--mu)">' + hm(r.time) + '</small>' + (r.pending ? ' <span class="pill pw">待補傳</span>' : '') + (r.warn ? ' <span class="pill pw">⚠️</span>' : '') + '</span>' +
+      (r.pending ? '' : '<button class="btn d s" data-v="' + h(r.id) + '">🗑️ 重拍</button>') + '</div>';
+  }).join('') : '<div style="color:var(--mu);font-size:13px">本校今日尚無紀錄（從 #01 開始）</div>';
+  $('lst').querySelectorAll('button[data-v]').forEach(function (b) {
+    b.onclick = function () {
+      if (!confirm('確定刪除此筆並重新拍攝？（刪除會留存稽核紀錄）')) return;
+      call('voidRecord', { id: b.dataset.v, ym: ymOfDate(todayStr()) }).then(function () { toast('已刪除，請重拍'); loadSchoolToday(); }, function (e) { toast(msg(e), true); });
+    };
+  });
+}
+function snap(source, label) {
+  return new Promise(function (ok, ng) {
+    var draw = function (img, w, hgt) {
+      var sc = Math.min(1, 960 / Math.max(w, hgt)), cw = Math.round(w * sc), ch = Math.round(hgt * sc);
+      var c = document.createElement('canvas'); c.width = cw; c.height = ch;
+      var x = c.getContext('2d'); x.drawImage(img, 0, 0, cw, ch);
+      var fs = Math.max(13, Math.round(cw / 36)), bh = Math.round(fs * 3.9);
+      x.fillStyle = 'rgba(0,0,0,.72)'; x.fillRect(0, ch - bh, cw, bh);
+      x.font = 'bold ' + fs + 'px sans-serif'; x.textBaseline = 'top';
+      var ls = label(); var y = ch - bh + Math.round(fs * .25);
+      ['#86efac', '#e2e8f0', '#fde047'].forEach(function (col, i) { x.fillStyle = col; x.fillText(ls[i], 8, y + i * Math.round(fs * 1.2)); });
+      ok(c.toDataURL('image/jpeg', 0.72));
+    };
+    if (source instanceof File) {
+      var im = new Image(); im.onload = function () { draw(im, im.naturalWidth, im.naturalHeight); }; im.onerror = ng; im.src = URL.createObjectURL(source);
+    } else { var v = $('cam'); if (!v || !v.videoWidth) return ng(new Error('相機尚未就緒')); draw(v, v.videoWidth, v.videoHeight); }
+  });
+}
+function wmLabel(extra) {
+  var sc = S.boot.schools.filter(function (s) { return s.schoolCode === D.code; })[0] || {};
+  var p = tp(srvNow()), t = roc(p.year + '-' + p.month + '-' + p.day) + ' ' + p.hour + ':' + p.minute + ':' + p.second;
+  var gps = D.pos ? D.pos.lat.toFixed(5) + ',' + D.pos.lng.toFixed(5) : '無定位';
+  return ['【TCFW-116】' + D.code + ' ' + (sc.short || '') + ' | ' + D.car + ' (' + S.user.account + ')', t + ' | GPS ' + gps, extra];
+}
+async function shoot(file) {
+  if (D.busy || !(file instanceof File)) return;
+  var gross = parseFloat(D.gross) || 0, tare = D.tare;
+  if (!D.code || !D.car) return toast('請先選擇車號與學校', true);
+  if (!(gross > tare)) return toast('毛重必須大於桶重', true);
+  var net = r1(gross - tare), bno = D.bucketNo;
+  D.busy = true; $('shoot').disabled = true; $('shoot').textContent = '壓縮與上傳中…';
+  try {
+    var photo = await snap(file, function () { return wmLabel('#' + bno + '  毛' + gross.toFixed(1) + ' - 皮' + tare.toFixed(1) + ' = 淨' + net.toFixed(1) + ' kg'); });
+    var payload = { clientId: uuid(), schoolCode: D.code, car: D.car, bucketNo: bno, cap: D.cap, tare: tare, gross: gross, photo: photo, src: 'CAM_FILE', lat: D.pos ? D.pos.lat : '', lng: D.pos ? D.pos.lng : '', clientTs: Date.now() + S.offset };
+    try {
+      var rec = await call('addBucket', payload); D.records.push(rec); toast('✅ #' + bno + ' 已上傳');
+      if (rec.warn) toast('⚠️ ' + rec.warn, true);
+    } catch (e) {
+      if (isSrvErr(e)) throw e;
+      var q = getQ(); q.push(payload); setQ(q);
+      D.records.push({ id: 'q' + payload.clientId, kind: 'BUCKET', bucketNo: ('0' + bno).slice(-2), gross: gross, tare: tare, net: net, time: '', pending: true });
+      toast('網路異常，已暫存本機，連線後自動補傳（請當日內完成）', true);
+    }
+    D.gross = '0'; D.bucketNo = nextNo(); renderList(); renderCalc();
+  } catch (e) { toast(msg(e), true); }
+  D.busy = false; if ($('shoot')) { $('shoot').disabled = false; $('shoot').textContent = '📸 拍本桶並即時上傳'; }
+}
+async function shootZero() {
+  if (!D.code || !D.car) return toast('請先選擇車號與學校', true);
+  if (!confirm('確認登錄【本日停餐／無廚餘 0 kg】？')) return;
+  try {
+    var photo = D.stream ? await snap(null, function () { return wmLabel('本日停餐／無廚餘 0 kg 存證'); }) : '';
+    await call('addZero', { clientId: uuid(), schoolCode: D.code, car: D.car, photo: photo, lat: D.pos ? D.pos.lat : '', lng: D.pos ? D.pos.lng : '' });
+    toast('已登錄停餐 0 kg'); loadSchoolToday();
+  } catch (e) { toast(msg(e), true); }
+}
+async function flushQueue() {
+  var q = getQ(); if (!q.length || D._flushing) return; D._flushing = true;
+  while (q.length) {
+    try { await call('addBucket', q[0]); q.shift(); setQ(q); }
+    catch (e) { if (isSrvErr(e)) { toast('補傳略過一筆：' + msg(e), true); q.shift(); setQ(q); } else break; }
+  }
+  D._flushing = false; renderCalc(); if (D.code && $('lst')) loadSchoolToday();
+}
+setInterval(function () { if (S.user && S.user.role === 'DRIVER') flushQueue(); }, 30000);
+
+/* =====================================================================
+ * 廠商內勤
+ * ===================================================================== */
+var V = { date: '', code: '', ym: '' };
+function schoolSelect(id, all) {
+  return '<select id="' + id + '">' + (all ? '<option value="">全部學校</option>' : '') + S.boot.schools.map(function (s) { return '<option value="' + s.schoolCode + '">' + s.zone + '｜' + s.schoolCode + ' ' + h(s.short) + '</option>'; }).join('') + '</select>';
+}
+function viewAudit() {
+  V.date = V.date || todayStr();
+  $('main').innerHTML = '<div class="card"><div class="row"><div><label>日期</label><input type="date" id="vd" value="' + V.date + '"></div><div><label>學校</label>' + schoolSelect('vs', true) + '</div><button class="btn p" id="vgo">查詢</button></div></div><div id="vl"></div>';
+  $('vs').value = V.code;
+  $('vgo').onclick = function () { V.date = $('vd').value; V.code = $('vs').value; loadAudit(); };
+  loadAudit();
+}
+function loadAudit() {
+  $('vl').innerHTML = '<div class="card">載入中…</div>';
+  var ym = ymOfDate(V.date);
+  call('listRecords', { date: V.date, schoolCode: V.code }).then(function (rs) {
+    var shortOf = {}; S.boot.schools.forEach(function (s) { shortOf[s.schoolCode] = s.short; });
+    if (!rs.length) { $('vl').innerHTML = '<div class="card" style="color:var(--mu)">該日無紀錄</div>'; return; }
+    $('vl').innerHTML = rs.map(function (r) {
+      var live = r.status === 'ACTIVE';
+      return '<div class="audit' + (r.warn && live ? ' warn' : '') + '" style="' + (live ? '' : 'opacity:.5') + '">' +
+        (r.hasPhoto ? photoEl(r.id, ym) : '<div class="ph">無照片</div>') +
+        '<div><div style="font-weight:800">' + r.schoolCode + ' ' + h(shortOf[r.schoolCode] || '') + (r.kind === 'ZERO' ? '｜停餐 0 kg' : '｜桶 #' + h(r.bucketNo)) + (live ? '' : ' <span class="pill pr">已刪除</span>') + '</div>' +
+        '<div style="font-size:12px;color:var(--mu)">' + roc(r.date) + ' ' + r.time + '｜' + h(r.car) + '｜' + h(r.driver) + (r.distM !== '' ? '｜距校 ' + r.distM + 'm' : '') + '</div>' +
+        (r.kind === 'BUCKET' ? '<div style="font-size:14px">毛重 <b>' + r.gross + '</b>－皮重 <b>' + r.tare + '</b>＝<b style="color:var(--g);font-size:16px">淨重 ' + r.net + ' kg</b></div>' : '') +
+        (r.warn ? '<div class="pill pw" style="margin-top:4px">⚠️ ' + h(r.warn) + '</div>' : '') + (r.editNote ? '<div class="pill pb" style="margin-top:4px">📝 ' + h(r.editNote) + '</div>' : '') + '</div>' +
+        '<div style="display:flex;flex-direction:column;gap:6px">' + (live && r.kind === 'BUCKET' && S.user.role === 'VENDOR_ADMIN' ? '<button class="btn s" data-c="' + r.id + '" data-g="' + r.gross + '">✏️ 依照片更正毛重</button>' : '') + (live && S.user.role === 'VENDOR_ADMIN' ? '<button class="btn d s" data-x="' + r.id + '">🗑️ 作廢</button>' : '') + '</div></div>';
+    }).join('');
+    hydratePhotos($('vl'));
+    $('vl').querySelectorAll('button[data-c]').forEach(function (b) {
+      b.onclick = function () {
+        var g = prompt('請依左側照片磅秤讀數輸入正確【毛重 kg】', b.dataset.g); if (g === null) return;
+        var why = prompt('請填寫更正原因（永久留存稽核紀錄；不得抽換照片）', '照片讀數與司機輸入不符'); if (!why) return;
+        call('correctRecord', { id: b.dataset.c, date: V.date, gross: Number(g), reason: why }).then(function () { toast('已更正並留痕'); loadAudit(); }, function (e) { toast(msg(e), true); });
+      };
+    });
+    $('vl').querySelectorAll('button[data-x]').forEach(function (b) {
+      b.onclick = function () {
+        var why = prompt('請填寫作廢原因：'); if (!why) return;
+        call('voidRecord', { id: b.dataset.x, ym: ym, reason: why }).then(function () { toast('已作廢'); loadAudit(); }, function (e) { toast(msg(e), true); });
+      };
+    });
+  }, function (e) { $('vl').innerHTML = '<div class="card">' + h(msg(e)) + '</div>'; });
+}
+function viewStatus() {
+  V.date = V.date || todayStr();
+  $('main').innerHTML = '<div class="card"><div class="row"><div><label>日期</label><input type="date" id="vd" value="' + V.date + '"></div><div><label>路線車次</label><select id="vr"><option value="">全部路線</option><option value="第一台車">第一台車(屯)</option><option value="第二台車">第二台車(山)</option><option value="第三台車">第三台車(南)</option><option value="第四台車">第四台車(海)</option></select></div><button class="btn p" id="vgo">查詢</button></div></div><div id="vl"></div>';
+  var run = function () {
+    V.date = $('vd').value;
+    var rt = $('vr').value;
+    call('schoolStatus', { date: V.date }).then(function (rows) {
+      if (rt) rows = rows.filter(function (r) { return r.route === rt; });
+      rows.sort(function (a, b) { return (a.route + a.routeCode).localeCompare(b.route + b.routeCode, 'zh-Hant'); });
+      var c = { DONE: 0, ZERO: 0, PENDING: 0 }; rows.forEach(function (r) { c[r.state]++; });
+      $('vl').innerHTML = '<div class="card"><b>共 ' + rows.length + ' 校</b>　<span class="pill pg">已收運 ' + c.DONE + '</span> <span class="pill pb">停餐 ' + c.ZERO + '</span> <span class="pill pr">尚未回報 ' + c.PENDING + '</span></div>' +
+        '<div class="card"><table class="t"><tr><th>路線站序</th><th>分區</th><th>學校</th><th>桶數</th><th>淨重 kg</th><th>警示筆數</th><th>狀態</th></tr>' +
+        rows.map(function (r) {
+          return '<tr><td>' + h(r.route) + ' <b>' + h(r.routeCode) + '</b></td><td>' + r.zone + '（項次' + r.item + '）</td><td>' + r.schoolCode + ' ' + h(r.short) + '</td><td>' + r.buckets + '</td><td>' + r.net + '</td><td>' + (r.warns ? '<span class="pill pw">' + r.warns + '</span>' : '0') + '</td><td>' +
+            ({ DONE: '<span class="pill pg">已收運</span>', ZERO: '<span class="pill pb">停餐 0kg</span>', PENDING: '<span class="pill pr">尚未回報</span>' })[r.state] + '</td></tr>';
+        }).join('') + '</table></div>';
+    }, function (e) { toast(msg(e), true); });
+  };
+  $('vgo').onclick = run; $('vr').onchange = run; run();
+}
+function viewMonth() {
+  V.ym = V.ym || ymOfDate(todayStr());
+  $('main').innerHTML = '<div class="card"><div class="row"><div><label>月份</label><select id="ym">' + ymOptions(V.ym) + '</select></div></div><div id="st" style="margin-top:12px"></div></div>' +
+    '<div class="card"><h3>匯出與列印</h3><div class="row"><button class="btn a" id="pa">🖨️ 一鍵成套列印全部學校（附表三＋附表四）</button><button class="btn" id="pc">📊 匯出開票明細 CSV</button></div>' +
+    '<div style="font-size:12px;color:var(--mu);margin-top:8px">未鎖帳時列印會強制壓上「草稿預覽・不得請款」浮水印；鎖帳後方可列印正式版（含防偽檢核碼與雲端照片 QR Code）。若列印視窗被瀏覽器阻擋，請允許本網站彈出視窗。</div></div>';
+  $('ym').onchange = function () { V.ym = this.value; refreshState(); };
+  $('pa').onclick = function () { printMonth({}); };
+  $('pc').onclick = exportCsv;
+  refreshState();
+}
+function refreshState() {
+  call('monthState', { ym: V.ym }).then(function (st) {
+    V.st = st;
+    $('st').innerHTML = st.locked ?
+      '<div class="banner ok">🔒 ' + rocYm(st.ym) + ' 已鎖帳（版次 <b>' + st.version + '</b>，' + h(st.lockedAt) + '）。數據已凍結；如需勘誤請向立約機關（大鵬國小）申請解鎖，重鎖後自動升版為下一版次，舊版紙本 QR Code 將顯示作廢警告。</div>' :
+      '<div class="banner dr">🔓 ' + rocYm(st.ym) + ' 尚未鎖帳。請確認每日審單無誤後執行月結鎖帳（鎖帳後版次為 <b>' + st.nextVersion + '</b>，內勤亦無法再修改）。<br><button class="btn p" id="lk" style="margin-top:8px">🔒 執行本月結算鎖帳</button></div>';
+    var lk = $('lk'); if (lk) lk.onclick = function () {
+      if (!confirm('鎖帳後本月資料將凍結，確定執行？')) return;
+      call('lockMonth', { ym: V.ym }).then(function () { toast('已鎖帳'); refreshState(); }, function (e) { toast(msg(e), true); });
+    };
+  }, function (e) { toast(msg(e), true); });
+}
+function exportCsv() {
+  call('monthPackage', { ym: V.ym }).then(function (pkg) {
+    var csv = '\uFEFF分區,項次,學校代號,學校名稱,本月總淨重(kg),單價(元/kg),請款金額(元)\n' + pkg.schools.map(function (s) {
+      return [s.meta.zone, s.meta.item, s.meta.schoolCode, s.meta.name, s.totals.net, pkg.unitPrice, s.amount].join(',');
+    }).join('\n');
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = pkg.ym + '_61校開票明細' + (pkg.state.locked ? '_' + pkg.state.version : '_草稿') + '.csv'; a.click();
+  }, function (e) { toast(msg(e), true); });
+}
+
+/* ---------- 附表三／四 套印 ---------- */
+function qrSvg(url) {
+  try { var q = qrcode(0, 'M'); q.addData(url); q.make(); return q.createSvgTag(3, 0); } catch (e) { return '<div style="font-size:9px;word-break:break-all">' + h(url) + '</div>'; }
+}
+var PRINT_CSS = '@page{size:A4 portrait;margin:8mm}body{margin:0;font-family:"PMingLiU","Microsoft JhengHei",serif;color:#000}.pg{width:194mm;height:281mm;position:relative;page-break-after:always;overflow:hidden;padding:2mm}' +
+  '.wm{position:absolute;top:42%;left:50%;transform:translate(-50%,-50%) rotate(-30deg);font-size:44px;font-weight:900;color:rgba(198,40,40,.16);border:6px solid rgba(198,40,40,.16);padding:10px 24px;white-space:nowrap}' +
+  '.meta{display:flex;justify-content:space-between;font:11px "Microsoft JhengHei";border-bottom:1px solid #888;padding-bottom:3px;margin-bottom:6px}.ti{text-align:center;font-size:18px;font-weight:800;margin:3px 0}.su{text-align:center;font-size:15px;font-weight:700;margin-bottom:6px}' +
+  '.inf{display:flex;justify-content:space-between;font-size:13px;font-weight:600;margin-bottom:5px}table{width:100%;border-collapse:collapse;font:12px "Microsoft JhengHei"}td,th{border:1px solid #000;padding:2px 5px;text-align:center;height:20px}th{background:#f1f5f9}' +
+  '.nt{display:grid;grid-template-columns:1fr 100px;gap:10px;margin-top:6px;font:10.5px/1.4 "Microsoft JhengHei";align-items:center}.qr{border:1px solid #000;padding:4px;text-align:center;font-size:9px;font-weight:700}.qr svg{width:88px;height:88px}' +
+  '.sg{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px;font:12px "Microsoft JhengHei"}.sg div{border:1px solid #000;padding:5px 7px;min-height:52px}';
+function form3(s, pkg) {
+  var lk = s.lock, locked = pkg.state.locked && lk;
+  var rows = Math.max(23, s.days.length), body = '';
+  for (var i = 0; i < rows; i++) {
+    var d = s.days[i];
+    body += d ? '<tr><td>' + roc(d.date) + (d.buckets ? ' (' + hm(d.first) + '-' + hm(d.last) + ')' : '') + (d.zero ? ' 停餐免收' : '') + '</td><td>' + (d.buckets || '—') + '</td><td>' + (d.buckets ? d.gross.toFixed(1) : '0.0') + '</td><td>' + (d.buckets ? d.tare.toFixed(1) : '0.0') + '</td><td><b>' + d.net.toFixed(1) + '</b></td><td></td></tr>' : '<tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>';
+  }
+  return '<div class="pg">' + (locked ? '' : '<div class="wm">草稿預覽・未鎖帳不得請款</div>') +
+    '<div class="meta"><span>案號：TCFW-116（臺中市 116 年度公辦民營供餐學校廚餘清運及合法去化處理服務）</span><span>' + (locked ? '鎖帳版次：' + pkg.ym + '-' + s.meta.schoolCode + '-' + lk.version + '｜防偽檢核碼：' + lk.hash : '鎖帳狀態：未鎖帳草稿') + '</span></div>' +
+    '<div class="ti">附表三：每月廚餘查驗紀錄表</div><div class="su">' + rocYm(pkg.ym) + '份</div>' +
+    '<div class="inf"><span>學校：' + h(s.meta.name) + '（' + s.meta.schoolCode + '）</span><span>清運廠商：振榮再生經濟有限公司</span></div>' +
+    '<table><tr><th style="width:26%">清運日期（起迄時分）</th><th style="width:9%">桶數</th><th style="width:13%">總毛重(kg)</th><th style="width:13%">扣皮重(kg)</th><th style="width:14%">廚餘淨重(kg)</th><th style="width:25%">學校承辦人簽名（章）</th></tr>' + body +
+    '<tr style="font-weight:800;background:#f8fafc"><td>本月合計</td><td>' + s.totals.buckets + '</td><td>' + s.totals.gross.toFixed(1) + '</td><td>' + s.totals.tare.toFixed(1) + '</td><td style="font-size:14px">' + s.totals.net.toFixed(1) + ' 公斤</td><td></td></tr></table>' +
+    '<div class="nt"><div><b>註1</b>：本表每日清運時間與重量係由清運人員現場逐桶直拍「磅秤讀數＋桶號皮重同框防偽照」（含伺服器時間及 GPS 浮水印）即時上傳鎖定產製；「學校承辦人簽名（章）」欄係由校方指定查驗人員（或職務代理人）依現場會同或核對系統防偽過磅影像完成書面查驗覆核後簽章確認（符《政府採購法施行細則》第90條之1勞務書面驗收規定）。<br><b>註2</b>：掃描右側 QR Code 即可免登入檢視本月逐日逐桶過磅原圖；本專區於月結鎖帳凍結後依法保存至少 5 年供主計及審計機關線上稽核，紙本核銷得免逐張列印照片。</div>' +
+    '<div class="qr">' + (locked ? qrSvg(s.qrUrl) + '<div>掃碼看過磅原圖</div>' : '未鎖帳<br>無 QR Code') + '</div></div>' +
+    '<div class="sg"><div><b>清運廠商簽章</b></div><div><b>學校主責承辦人／職務代理人</b></div><div><b>學校單位主管核章</b></div></div></div>';
+}
+function form4(s, pkg) {
+  var lk = s.lock, locked = pkg.state.locked && lk;
+  return '<div class="pg">' + (locked ? '' : '<div class="wm">草稿預覽・未鎖帳不得請款</div>') +
+    '<div class="meta"><span>案號：TCFW-116｜月結「三單勾稽」請款月報表</span><span>' + (locked ? '鎖帳版次：' + pkg.ym + '-' + s.meta.schoolCode + '-' + lk.version + '｜防偽檢核碼：' + lk.hash : '鎖帳狀態：未鎖帳草稿') + '</span></div>' +
+    '<div class="ti">附表四：廚餘清運及合法去化處理月報表</div><div style="height:8px"></div>' +
+    '<table style="text-align:left"><tr><th style="width:20%">適用機關</th><td style="text-align:left;width:35%">' + h(s.meta.name) + '</td><th style="width:20%">月份</th><td style="text-align:left">' + rocYm(pkg.ym) + '</td></tr><tr><th>清運廠商</th><td style="text-align:left">振榮再生經濟有限公司</td><th>契約項次</th><td style="text-align:left">項次 ' + s.meta.item + '（' + s.meta.zone + '）</td></tr></table>' +
+    '<div style="font:700 14px \'Microsoft JhengHei\';margin:14px 0 5px">一、當月履約彙整</div><table><tr><th style="width:30%">本月廚餘清運總量</th><td style="text-align:left;font-weight:700">' + s.totals.net.toFixed(1) + ' 公斤（與附表三本月合計完全一致）</td></tr><tr><th>主要／備援去化場所</th><td style="text-align:left">振榮再生經濟有限公司合法廚餘再利用廠（苗栗縣通霄鎮楓樹里7鄰75之2號，佐證另附）</td></tr><tr><th>本月異常事項</th><td style="text-align:left">□ 無　　□ 有，說明：＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿</td></tr></table>' +
+    '<div style="font:700 14px \'Microsoft JhengHei\';margin:14px 0 5px">二、請款資料（元以下四捨五入計收整數元）</div><table><tr><th>本月實際驗收淨重</th><th>契約服務單價</th><th>本月請款金額</th></tr><tr style="height:40px;font-size:15px;font-weight:800"><td>' + s.totals.net.toFixed(1) + ' 公斤</td><td>' + pkg.unitPrice + ' 元／公斤</td><td>新臺幣 ' + s.amount.toLocaleString() + ' 元</td></tr></table>' +
+    '<div style="font:700 14px \'Microsoft JhengHei\';margin:14px 0 5px">三、確認欄</div><table><tr style="height:85px"><th style="width:25%">廠商簽章</th><td style="text-align:right;vertical-align:bottom;font-size:11px;color:#64748b">（請蓋廠商公司大小章並連同發票、合法去化佐證送校）</td></tr></table></div>';
+}
+function openPrint(html) {
+  var w = window.open('', '_blank');
+  if (!w) { toast('列印視窗被瀏覽器阻擋，請允許彈出視窗', true); return null; }
+  w.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>TCFW-116 列印</title><style>' + PRINT_CSS + '</style></head><body>' + html + '</body></html>');
+  w.document.close(); return w;
+}
+function printMonth(opt) {
+  var w = window.open('', '_blank'); if (!w) return toast('列印視窗被瀏覽器阻擋，請允許彈出視窗', true);
+  w.document.write('<p style="font:16px sans-serif">資料產生中，請稍候…</p>');
+  call('monthPackage', { ym: V.ym || ymOfDate(todayStr()), schoolCode: opt.schoolCode || '' }).then(function (pkg) {
+    var html = pkg.schools.map(function (s) { return form3(s, pkg) + form4(s, pkg); }).join('');
+    w.document.open(); w.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>TCFW-116 ' + pkg.ym + ' 附表三四</title><style>' + PRINT_CSS + '</style></head><body>' + html + '</body></html>'); w.document.close();
+    setTimeout(function () { w.print(); }, 700);
+  }, function (e) { w.close(); toast(msg(e), true); });
+}
+
+/* =====================================================================
+ * 學校檢視（唯讀）
+ * ===================================================================== */
+function viewSchool() {
+  V.ym = V.ym || ymOfDate(todayStr());
+  var sc = S.boot.schools[0] || {};
+  $('main').innerHTML = '<div class="card"><div class="row"><div><b style="font-size:16px">' + h(sc.name || '') + '</b><div style="font-size:12px;color:var(--mu)">學校代號 ' + h(S.user.schoolCode) + '｜權限：100% 唯讀檢視</div></div><div><label>月份</label><select id="ym">' + ymOptions(V.ym) + '</select></div>' +
+    '<button class="btn a s" id="tb">📑 縮圖附冊（可列印）</button><button class="btn p s" id="zp">📦 下載本月照片 .zip</button></div><div id="stt" style="margin-top:10px"></div></div><div id="sl"></div>';
+  $('ym').onchange = function () { V.ym = this.value; loadSchool(); };
+  $('tb').onclick = thumbBook; $('zp').onclick = zipPhotos;
+  loadSchool();
+}
+function loadSchool() {
+  call('schoolMonth', { ym: V.ym }).then(function (r) {
+    V.sm = r;
+    $('stt').innerHTML = r.state.locked ? '<span class="pill pg">🔒 已鎖帳 ' + r.state.version + '</span>' : '<span class="pill pw">尚未鎖帳（資料仍可能勘誤）</span>';
+    $('sl').innerHTML = '<div class="card"><div style="margin-bottom:8px">本月累計：<b style="color:var(--g);font-size:18px">' + r.totals.net.toFixed(1) + '</b> kg（' + r.totals.buckets + ' 桶）</div><div style="overflow:auto"><table class="t"><tr><th>清運日期（起迄）</th><th>車號</th><th>桶數</th><th>總毛重</th><th>扣皮重</th><th>淨重 kg</th><th>備註</th><th>照片</th></tr>' +
+      (r.days.map(function (d) {
+        return '<tr><td><b>' + roc(d.date) + '</b> ' + (d.buckets ? '(' + hm(d.first) + '-' + hm(d.last) + ')' : '') + '</td><td>' + h(d.car) + '</td><td>' + (d.buckets || '—') + '</td><td>' + d.gross.toFixed(1) + '</td><td>' + d.tare.toFixed(1) + '</td><td><b style="color:var(--g)">' + d.net.toFixed(1) + '</b></td><td>' + (d.zero ? '<span class="pill pb">停餐 0kg</span> ' : '') + (d.warns ? '<span class="pill pw">警示 ' + d.warns + '</span> ' : '') + d.notes.map(function (n) { return '<span class="pill pb">' + h(n) + '</span>'; }).join(' ') + '</td><td>' + (d.buckets ? '<button class="btn s" data-d="' + d.date + '">看照片</button>' : '') + '</td></tr>';
+      }).join('') || '<tr><td colspan="8" style="color:var(--mu)">本月尚無紀錄</td></tr>') + '</table></div>' +
+      '<div style="font-size:12px;color:var(--mu);margin-top:8px">※ 日常免線上簽核；月底廠商將由系統列印單張 A4《附表三》送校，承辦人核對本頁紀錄與照片無誤後於紙本簽名（章）。</div></div>';
+    $('sl').querySelectorAll('button[data-d]').forEach(function (b) {
+      b.onclick = function () {
+        var rs = r.records.filter(function (x) { return x.date === b.dataset.d && x.kind === 'BUCKET'; });
+        var m = modal('<div style="display:flex;justify-content:space-between"><b>' + roc(b.dataset.d) + ' 過磅照片</b><button class="btn s" onclick="closeModal()">關閉</button></div><div class="grid" style="margin-top:10px">' +
+          rs.map(function (x) { return '<div>' + (x.hasPhoto ? photoEl(x.id, V.ym) : '<div class="ph">無照片</div>') + '<div style="font-size:12px;margin-top:3px">#' + h(x.bucketNo) + '｜淨重 <b>' + x.net + '</b> kg' + (x.warn ? ' ⚠️' : '') + '</div></div>'; }).join('') + '</div>');
+        hydratePhotos(m);
+      };
+    });
+  }, function (e) { toast(msg(e), true); });
+}
+async function allPhotos() {
+  var out = [];
+  for (var i = 0; i < V.sm.records.length; i++) {
+    var r = V.sm.records[i]; if (!r.hasPhoto) continue;
+    var u = PHOTO.cache[r.id] || (PHOTO.cache[r.id] = await call('getPhoto', { id: r.id, ym: V.ym }));
+    out.push({ r: r, url: u });
+  }
+  return out;
+}
+function zipPhotos() {
+  if (typeof JSZip === 'undefined') return toast('壓縮元件載入失敗（請確認可連線 cdnjs）', true);
+  toast('正在打包照片，請稍候…');
+  allPhotos().then(function (ps) {
+    var z = new JSZip();
+    ps.forEach(function (p) { z.file(p.r.date.replace(/-/g, '') + '_#' + p.r.bucketNo + '_淨' + p.r.net + 'kg.jpg', p.url.split(',')[1], { base64: true }); });
+    return z.generateAsync({ type: 'blob' });
+  }).then(function (b) { var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = V.ym + '_' + S.user.schoolCode + '_過磅照片.zip'; a.click(); }, function (e) { toast(msg(e), true); });
+}
+function thumbBook() {
+  var w = window.open('', '_blank'); if (!w) return toast('請允許彈出視窗', true);
+  w.document.write('<p>產生中…</p>');
+  allPhotos().then(function (ps) {
+    var pages = '', per = 8;
+    for (var i = 0; i < ps.length; i += per) {
+      pages += '<div class="pg"><div class="meta"><span>' + h(S.boot.schools[0].name) + '</span><span>' + rocYm(V.ym) + ' 過磅照片縮圖附冊（' + (i / per + 1) + '）</span></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">' +
+        ps.slice(i, i + per).map(function (p) { return '<div style="border:1px solid #888;padding:2px"><img src="' + p.url + '" style="width:100%;display:block"><div style="font:10px sans-serif;text-align:center">' + roc(p.r.date) + '｜#' + p.r.bucketNo + '｜淨重 ' + p.r.net + ' kg</div></div>'; }).join('') + '</div></div>';
+    }
+    w.document.open(); w.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><style>' + PRINT_CSS + '</style></head><body>' + (pages || '本月無照片') + '</body></html>'); w.document.close();
+    setTimeout(function () { w.print(); }, 800);
+  }, function (e) { w.close(); toast(msg(e), true); });
+}
+
+/* =====================================================================
+ * 立約機關（大鵬國小／教育局）
+ * ===================================================================== */
+function viewUnlock() {
+  V.ym = V.ym || ymOfDate(todayStr());
+  $('main').innerHTML = '<div class="card"><h3>🔓 已鎖帳月份解鎖（勘誤升版）</h3><div class="row"><div><label>月份</label><select id="ym">' + ymOptions(V.ym) + '</select></div></div><div id="st" style="margin-top:12px"></div></div>';
+  $('ym').onchange = function () { V.ym = this.value; draw(); };
+  var draw = function () {
+    call('monthState', { ym: V.ym }).then(function (st) {
+      $('st').innerHTML = st.locked ? '<div class="banner ok">目前版次 <b>' + st.version + '</b>（' + h(st.lockedAt) + '）</div><label>解鎖原因（必填，永久留存）</label><input id="rs" style="width:100%;max-width:520px"><br><button class="btn w" id="ub" style="margin-top:8px">核准解鎖：作廢 ' + st.version + '</button><div style="font-size:12px;color:var(--mu);margin-top:6px">解鎖後廠商內勤可更正數據並重新鎖帳，版次自動升為 ' + 'V' + (Number(st.version.slice(1)) + 1) + '；舊版紙本 QR Code 掃描將顯示作廢警告。</div>' : '<div class="banner dr">本月目前為未鎖帳狀態（' + (st.lastVersion ? '前一版次 ' + st.lastVersion + ' 已作廢' : '尚未曾鎖帳') + '）。</div>';
+      var ub = $('ub'); if (ub) ub.onclick = function () {
+        if (!$('rs').value.trim()) return toast('請填寫解鎖原因', true);
+        if (!confirm('確定核准解鎖？')) return;
+        call('unlockMonth', { ym: V.ym, reason: $('rs').value }).then(function () { toast('已解鎖'); draw(); }, function (e) { toast(msg(e), true); });
+      };
+    });
+  }; draw();
+}
+function viewAccounts() {
+  call('listAccounts').then(function (rows) {
+    $('main').innerHTML = '<div class="card"><h3>新增帳號</h3><div class="row"><div><label>帳號</label><input id="na" placeholder="ZR-13 或 6 碼學校代號"></div><div><label>名稱</label><input id="nn"></div><div><label>角色</label><select id="nr"><option>DRIVER</option><option>VENDOR_ADMIN</option><option>SCHOOL_VIEWER</option><option>GOV_ADMIN</option></select></div><button class="btn p" id="nb">建立</button><button class="btn a" id="pv">為已填代號學校批次建立帳號</button></div></div>' +
+      '<div class="card"><h3>帳號清單</h3><div style="overflow:auto"><table class="t"><tr><th>帳號</th><th>角色</th><th>名稱</th><th>需改密碼</th><th>最近登入</th><th></th></tr>' +
+      rows.map(function (a) { return '<tr><td>' + h(a.account) + '</td><td>' + h(a.role) + '</td><td>' + h(a.name) + '</td><td>' + h(a.mustChange) + '</td><td>' + h(a.lastLogin) + '</td><td><button class="btn s" data-r="' + h(a.account) + '">重置密碼</button></td></tr>'; }).join('') + '</table></div></div>';
+    var show = function (r) { modal('<b>' + h(r.account) + ' 初始密碼（僅顯示一次，請立即抄錄並安全交付）</b><div style="font-size:26px;font-weight:900;margin:14px 0;letter-spacing:2px">' + h(r.initialPassword) + '</div><button class="btn" onclick="closeModal();viewAccounts()">關閉</button>'); };
+    $('nb').onclick = function () { call('createAccount', { account: $('na').value, name: $('nn').value, role: $('nr').value }).then(show, function (e) { toast(msg(e), true); }); };
+    $('pv').onclick = function () { call('provisionSchools').then(function (m) { toast('已建立 ' + m.length + ' 組學校帳號，初始密碼請至資料庫 InitialPasswords 工作表取得'); viewAccounts(); }, function (e) { toast(msg(e), true); }); };
+    $('main').querySelectorAll('button[data-r]').forEach(function (b) { b.onclick = function () { if (confirm('重置 ' + b.dataset.r + ' 的密碼？')) call('resetPassword', { account: b.dataset.r }).then(show, function (e) { toast(msg(e), true); }); }; });
+  }, function (e) { toast(msg(e), true); });
+}
+function viewAuditLog() {
+  call('auditLog').then(function (rows) {
+    $('main').innerHTML = '<div class="card"><h3>最近 150 筆操作稽核紀錄</h3><div style="overflow:auto"><table class="t"><tr><th>時間</th><th>操作者</th><th>動作</th><th>對象</th><th>內容</th></tr>' +
+      rows.map(function (r) { return '<tr><td>' + h(r.ts) + '</td><td>' + h(r.actor) + '</td><td>' + h(r.action) + '</td><td>' + h(r.target) + '</td><td>' + h(r.detail) + '</td></tr>'; }).join('') + '</table></div></div>';
+  }, function (e) { toast(msg(e), true); });
+}
+
+/* =====================================================================
+ * 公開查驗頁（掃描紙本 QR Code，免登入）
+ * ===================================================================== */
+function renderVerify() {
+  var p = BOOT.params;
+  $('app').innerHTML = '<div class="top"><b>♻️ TCFW-116 雲端防偽照片專區（唯讀查驗）</b></div><div class="wrap" id="vv">查驗中…</div>';
+  PHOTO.fetcher = function (id) { return srv('verifyPhoto', p.s, p.ym, p.v, p.sig, id); };
+  srv('verifyView', p.s, p.ym, p.v, p.sig).then(function (r) {
+    var b;
+    if (r.status === 'CURRENT') b = '<div class="banner ok">🔒 鎖帳凍結驗證通過｜版次 ' + r.version + '｜防偽檢核碼 ' + h(r.hash) + '｜鎖帳時間 ' + h(r.lockedAt) + '<br>本月合計淨重：<b style="font-size:20px">' + r.totals.net.toFixed(1) + ' kg</b>（與雲端封存資料一致）</div>';
+    else if (r.status === 'SUPERSEDED') b = '<div class="banner bad">🚨 警告：您手中紙本版次（' + r.version + '）已於 ' + h(r.supersededAt) + ' 勘誤作廢！<br>' + (r.currentVersion ? '最新有效版次為【' + r.currentVersion + '】，請退回廠商要求重印並以新版核銷。' : '目前該月份處於解鎖勘誤中，尚無有效鎖帳版次，請勿以此紙本辦理核銷。') + '</div>';
+    else b = '<div class="banner bad">🚨 嚴重警告：雲端資料與鎖帳當時的防偽雜湊不一致（疑遭異動），請勿核銷並通報立約機關！</div>';
+    $('vv').innerHTML = b + '<div class="card"><b>' + h(r.school.name) + '（' + r.school.schoolCode + '）</b>｜' + rocYm(r.ym) + '<div style="overflow:auto;margin-top:8px"><table class="t"><tr><th>日期</th><th>桶數</th><th>總毛重</th><th>扣皮重</th><th>淨重 kg</th></tr>' +
+      r.days.map(function (d) { return '<tr><td>' + roc(d.date) + '</td><td>' + (d.buckets || '停餐') + '</td><td>' + d.gross.toFixed(1) + '</td><td>' + d.tare.toFixed(1) + '</td><td><b>' + d.net.toFixed(1) + '</b></td></tr>'; }).join('') + '<tr style="font-weight:800"><td>合計</td><td>' + r.totals.buckets + '</td><td>' + r.totals.gross.toFixed(1) + '</td><td>' + r.totals.tare.toFixed(1) + '</td><td>' + r.totals.net.toFixed(1) + '</td></tr></table></div></div>' +
+      '<div class="card"><h3>逐桶過磅原圖（含時間／GPS 浮水印）</h3><div class="grid">' + r.records.filter(function (x) { return x.hasPhoto; }).map(function (x) { return '<div>' + photoEl(x.id, r.ym) + '<div style="font-size:12px;margin-top:3px">' + roc(x.date) + ' ' + hm(x.time) + '｜#' + h(x.bucketNo) + '｜淨重 <b>' + x.net + '</b> kg</div></div>'; }).join('') + '</div></div>';
+    hydratePhotos($('vv'));
+  }, function (e) { $('vv').innerHTML = '<div class="banner bad">' + h(msg(e)) + '</div>'; });
+}
+
+start();
+</script>
 </body>
 </html>
