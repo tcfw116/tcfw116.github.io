@@ -182,21 +182,43 @@ function togglePw(id, btn) {
   btn.textContent = show ? '🙈' : '👁️';
 }
 function renderLogin() {
-  $('app').innerHTML = '<div class="login"><div class="card"><h3>♻️ TCFW-116 廚餘清運數位查驗系統</h3>' +
-    '<label>帳號（學校：教育部 6 碼學校代號／司機：ZR-xx）</label><input id="ac" style="width:100%;margin-bottom:10px" autocomplete="username">' +
+  var qAc = (BOOT.params && BOOT.params.ac) || localStorage.getItem('tcfw_last_ac') || '';
+  var drvIds = []; for (var i = 1; i <= 12; i++) drvIds.push('ZR-' + (i < 10 ? '0' : '') + i);
+  $('app').innerHTML = '<div class="login"><form id="lf" class="card" onsubmit="return false"><h3>♻️ TCFW-116 廚餘清運數位查驗系統</h3>' +
+    '<label>帳號（學校：教育部 6 碼學校代號／司機：ZR-xx）</label><input id="ac" style="width:100%;margin-bottom:10px" autocomplete="username" value="' + h(qAc) + '">' +
     '<label>密碼</label><div style="margin-bottom:14px">' + pwField('pw', '') + '</div>' +
-    '<button class="btn p" style="width:100%;padding:11px" id="go">登入</button></div>' +
+    '<button type="submit" class="btn p" style="width:100%;padding:11px;font-size:15px" id="go">登入</button></form>' +
+    '<div style="margin-bottom:10px"><button type="button" class="btn s" id="qpick-btn" style="width:100%">🚚 司機／廠商快速選號 ▾</button>' +
+    '<div id="qpick" class="card" style="display:none;margin-top:6px;padding:10px">' +
+    '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">' +
+    drvIds.map(function (id) { return '<button type="button" class="btn s" data-qac="' + id + '">' + id + '</button>'; }).join('') +
+    '</div><div style="margin-top:6px"><button type="button" class="btn s" style="width:100%" data-qac="ZR-ADMIN">ZR-ADMIN（廠商內勤）</button></div></div></div>' +
     '<div style="font-size:12px;color:var(--mu)">學校帳號僅供唯讀檢視廚餘淨重與過磅照片；嚴禁交由團膳或廠商人員使用，系統留存登入與操作紀錄。</div></div>';
   $('pw').autocomplete = 'current-password';
+  var syncMode = function () {
+    var v = $('ac').value.trim().toUpperCase();
+    $('pw').inputMode = /^ZR-\d+$/.test(v) ? 'numeric' : 'text';
+  };
+  syncMode();
+  $('ac').oninput = syncMode;
+  $('qpick-btn').onclick = function () { var q = $('qpick'); q.style.display = q.style.display === 'none' ? 'block' : 'none'; };
+  $('qpick').querySelectorAll('button[data-qac]').forEach(function (b) {
+    b.onclick = function () {
+      $('ac').value = b.dataset.qac; syncMode();
+      $('qpick').style.display = 'none';
+      $('pw').focus();
+    };
+  });
   var go = function () {
     $('go').disabled = true;
     srv('login', $('ac').value, $('pw').value).then(function (r) {
+      localStorage.setItem('tcfw_last_ac', r.user.account);
       S.token = r.token; S.user = r.user; S.offset = r.serverNow - Date.now();
       (r.user.role === 'DRIVER' ? localStorage : sessionStorage).setItem('tcfw_tk', r.token);
       afterLogin();
     }, function (e) { toast(msg(e), true); $('go').disabled = false; });
   };
-  $('go').onclick = go; $('pw').onkeydown = function (e) { if (e.key === 'Enter') go(); };
+  $('lf').onsubmit = function (e) { e.preventDefault(); go(); };
 }
 function logout() { localStorage.removeItem('tcfw_tk'); sessionStorage.removeItem('tcfw_tk'); stopCam(); location.reload(); }
 function afterLogin() {
