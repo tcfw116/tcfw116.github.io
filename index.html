@@ -61,6 +61,15 @@ table.t{width:100%;border-collapse:collapse;font-size:13px}table.t th,table.t td
 .banner.ok{background:var(--gl);border:2px solid #2e7d32;color:var(--g)}.banner.bad{background:var(--rl);border:3px solid var(--r);color:#b71c1c}.banner.dr{background:var(--wl);border:2px solid var(--w);color:#9a3412}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:900;display:flex;align-items:center;justify-content:center;padding:14px}
 .modal>div{background:#fff;border-radius:14px;max-width:900px;width:100%;max-height:92vh;overflow:auto;padding:16px}
+.impbar{background:#fef3c7;border-bottom:2px solid #d97706;color:#78350f;padding:7px 14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;font-size:13px;font-weight:800;position:sticky;top:0;z-index:55}
+.pbar{height:10px;background:#e2e8f0;border-radius:99px;overflow:hidden;margin:8px 0}.pbar>i{display:block;height:100%;background:var(--g);border-radius:99px;transition:width .3s}
+.rt-self{background:var(--gl)!important}.rt-self td:first-child{border-left:4px solid var(--g)}
+.rt-cards{display:none}
+@media(max-width:760px){.rt-tbl{display:none}.rt-cards{display:block}}
+.rt-item{display:flex;gap:10px;padding:10px;border:1px solid var(--bd);border-radius:10px;margin-bottom:8px;background:#fff;align-items:center}
+.rt-item.self{background:var(--gl);border-color:var(--g);border-width:2px}
+.rt-dot{width:24px;height:24px;border-radius:99px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:900;flex-shrink:0}
+.rt-dot.done{background:var(--g);color:#fff}.rt-dot.zero{background:var(--b);color:#fff}.rt-dot.pend{background:#e2e8f0;color:#475569}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -77,7 +86,7 @@ var BOOT = (function () {
   new URLSearchParams(location.search).forEach(function (v, k) { q[k] = v; });
   return { params: q, serverNow: Date.now(), baseUrl: location.origin + location.pathname };
 })();
-var S = { token: null, user: null, boot: null, offset: BOOT.serverNow - Date.now() };
+var S = { token: null, user: null, boot: null, offset: BOOT.serverNow - Date.now(), realToken: null, clkTimer: null };
 var ROLE_NAME = { DRIVER: '清運司機', VENDOR_ADMIN: '廠商內勤', SCHOOL_VIEWER: '學校檢視', GOV_ADMIN: '立約機關' };
 
 /* ---------- 工具 ---------- */
@@ -166,9 +175,20 @@ function setPhotoFetcher() { PHOTO.fetcher = function (id, ym) { return call('ge
 /* ---------- 入口 ---------- */
 function start() {
   if (BOOT.params && BOOT.params.mode === 'verify') return renderVerify();
-  var tk = localStorage.getItem('tcfw_tk') || sessionStorage.getItem('tcfw_tk');
-  if (tk) {
-    S.token = tk;
+  var impTk = sessionStorage.getItem('tcfw_imp_tk');
+  var realTk = sessionStorage.getItem('tcfw_tk') || localStorage.getItem('tcfw_tk');
+  if (impTk && realTk) {
+    S.realToken = realTk;
+    S.token = impTk;
+    call('me').then(function (r) { S.user = r.user; afterLogin(); }, function () {
+      sessionStorage.removeItem('tcfw_imp_tk');
+      S.token = realTk; S.realToken = null;
+      call('me').then(function (r) { S.user = r.user; afterLogin(); }, function () { S.token = null; renderLogin(); });
+    });
+    return;
+  }
+  if (realTk) {
+    S.token = realTk;
     call('me').then(function (r) { S.user = r.user; afterLogin(); }, function () { S.token = null; renderLogin(); });
   } else renderLogin();
 }
@@ -193,7 +213,7 @@ function renderLogin() {
     '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">' +
     drvIds.map(function (id) { return '<button type="button" class="btn s" data-qac="' + id + '">' + id + '</button>'; }).join('') +
     '</div><div style="margin-top:6px"><button type="button" class="btn s" style="width:100%" data-qac="ZR-ADMIN">ZR-ADMIN（廠商內勤）</button></div></div></div>' +
-    '<div style="font-size:12px;color:var(--mu)">學校帳號僅供唯讀檢視廚餘淨重與過磅照片；嚴禁交由團膳或廠商人員使用，系統留存登入與操作紀錄。</div></div>';
+    '<div style="font-size:12px;color:var(--mu)">學校帳號僅供唯讀檢視本校廚餘淨重、過磅照片及同路線今日清運進度；嚴禁交由團膳或廠商人員使用，系統留存登入與操作紀錄。</div></div>';
   $('pw').autocomplete = 'current-password';
   var syncMode = function () {
     var v = $('ac').value.trim().toUpperCase();
@@ -220,7 +240,14 @@ function renderLogin() {
   };
   $('lf').onsubmit = function (e) { e.preventDefault(); go(); };
 }
-function logout() { localStorage.removeItem('tcfw_tk'); sessionStorage.removeItem('tcfw_tk'); stopCam(); location.reload(); }
+function logout() { localStorage.removeItem('tcfw_tk'); sessionStorage.removeItem('tcfw_tk'); sessionStorage.removeItem('tcfw_imp_tk'); stopCam(); location.reload(); }
+function resetClientState() {
+  stopCam();
+  D = { car: '', route: '', code: '', cap: 200, tare: 11.5, gross: '0', bucketNo: '01', records: [], stream: null, pos: null, busy: false, fileMode: false };
+  V = { date: '', code: '', ym: '' };
+  PHOTO.cache = {}; PHOTO.q = []; PHOTO.run = 0;
+  closeModal();
+}
 function afterLogin() {
   if (S.user.mustChange) return renderChangePwd();
   call('bootstrap').then(function (b) {
@@ -247,11 +274,16 @@ function renderChangePwd() {
 }
 function shell() {
   var u = S.user;
-  $('app').innerHTML = '<div class="top"><div><b>♻️ TCFW-116 廚餘查驗</b> <small>｜' + h(ROLE_NAME[u.role]) + '：' + h(u.name) + '（' + h(u.account) + '）</small></div>' +
-    '<div><span id="clk" style="margin-right:12px;font-size:12px"></span><button class="btn s" onclick="logout()">登出</button></div></div>' +
+  var impBar = u.impersonating ? ('<div class="impbar"><span>🎭 模擬模式（嚴格唯讀）｜原身分：' + h(u.realActor) + ' → 目前模擬：【' + h(ROLE_NAME[u.role]) + '】' + h(u.name) + '（' + h(u.account) + '）</span><button class="btn d s" onclick="exitImpersonate()">✕ 結束模擬</button></div>') : '';
+  var rightBtns = '<span id="clk" style="margin-right:12px;font-size:12px"></span>' +
+    ((!u.impersonating && u.role === 'GOV_ADMIN') ? '<button class="btn w s" style="margin-right:8px" onclick="openImpersonateModal()">🎭 模擬身份</button>' : '') +
+    (u.impersonating ? '' : '<button class="btn s" onclick="logout()">登出</button>');
+  $('app').innerHTML = impBar + '<div class="top"><div><b>♻️ TCFW-116 廚餘查驗</b> <small>｜' + h(ROLE_NAME[u.role]) + '：' + h(u.name) + '（' + h(u.account) + '）</small></div>' +
+    '<div>' + rightBtns + '</div></div>' +
     '<div class="nav" id="nav"></div><div class="wrap" id="main"></div>';
-  setInterval(function () { var p = tp(srvNow()); if ($('clk')) $('clk').textContent = roc(p.year + '-' + p.month + '-' + p.day) + ' ' + p.hour + ':' + p.minute + ':' + p.second; }, 1000);
-  var tabs = { DRIVER: [['drv', '📷 過磅拍照']], VENDOR_ADMIN: [['v1', '🔍 每日審單'], ['v2', '🏫 出勤狀態'], ['v3', '🔒 月結鎖帳與列印'], ['v4', '🚚 車輛/路線/司機']], SCHOOL_VIEWER: [['s1', '📅 每日清運檢視']], GOV_ADMIN: [['g1', '📊 全區總覽'], ['g2', '🔓 月結解鎖'], ['g3', '👤 帳號管理'], ['g4', '📜 稽核紀錄']] }[u.role];
+  if (S.clkTimer) clearInterval(S.clkTimer);
+  S.clkTimer = setInterval(function () { var p = tp(srvNow()); if ($('clk')) $('clk').textContent = roc(p.year + '-' + p.month + '-' + p.day) + ' ' + p.hour + ':' + p.minute + ':' + p.second; }, 1000);
+  var tabs = { DRIVER: [['drv', '📷 過磅拍照']], VENDOR_ADMIN: [['v1', '🔍 每日審單'], ['v2', '🏫 出勤狀態'], ['v3', '🔒 月結鎖帳與列印'], ['v4', '🚚 車輛/路線/司機']], SCHOOL_VIEWER: [['s1', '📅 每日清運檢視'], ['s2', '🚚 今日路線進度']], GOV_ADMIN: [['g1', '📊 全區總覽'], ['g2', '🔓 月結解鎖'], ['g3', '👤 帳號管理'], ['g4', '📜 稽核紀錄']] }[u.role];
   $('nav').innerHTML = tabs.map(function (t) { return '<button data-t="' + t[0] + '">' + t[1] + '</button>'; }).join('');
   if (tabs.length <= 1) $('nav').style.display = 'none';
   $('nav').querySelectorAll('button').forEach(function (b) { b.onclick = function () { go(b.dataset.t); }; });
@@ -260,7 +292,7 @@ function shell() {
 function go(t) {
   if (t !== 'drv') stopCam();
   document.querySelectorAll('#nav button').forEach(function (b) { b.classList.toggle('on', b.dataset.t === t); });
-  ({ drv: viewDriver, v1: viewAudit, v2: viewStatus, v3: viewMonth, v4: viewVendorManage, s1: viewSchool, g1: viewStatus, g2: viewUnlock, g3: viewAccounts, g4: viewAuditLog })[t]();
+  ({ drv: viewDriver, v1: viewAudit, v2: viewStatus, v3: viewMonth, v4: viewVendorManage, s1: viewSchool, s2: viewRouteProgress, g1: viewStatus, g2: viewUnlock, g3: viewAccounts, g4: viewAuditLog })[t]();
 }
 
 /* =====================================================================
@@ -276,14 +308,16 @@ function distM(a, b, c, d) {
   return 2 * R * Math.asin(Math.sqrt(x));
 }
 function viewDriver() {
+  var isImp = !!(S.user && S.user.impersonating);
   var veh = S.boot.vehicles || [];
   var vList = S.boot.vehicleList || [];
   var assigned = vList.filter(function (v) { return v.driver === S.user.account; })[0];
-  var savedCar = localStorage.getItem('tcfw_car');
+  var savedCar = isImp ? '' : localStorage.getItem('tcfw_car');
   D.car = (savedCar && veh.indexOf(savedCar) >= 0) ? savedCar : ((assigned && veh.indexOf(assigned.plate) >= 0) ? assigned.plate : (veh[0] || ''));
-  D.route = localStorage.getItem('tcfw_route') || '';
+  D.route = isImp ? '' : (localStorage.getItem('tcfw_route') || '');
   D.code = D.code || (S.boot.schools[0] && S.boot.schools[0].schoolCode) || '';
   $('main').innerHTML = '<div class="drv" id="drv">' +
+    (isImp ? '<div class="warnbar" style="margin-bottom:8px">🎭 模擬檢視模式（唯讀）：僅供畫面測試，不可上傳過磅或登錄停餐</div>' : '') +
     '<div class="drv-bar" id="drv-bar"><span id="drv-bar-l">📍 載入中…</span><span class="sub"><span id="drv-bar-r"></span> ▾ 切換</span></div>' +
     '<div id="drv-cfg" class="card" style="display:none;padding:10px;margin-bottom:8px"><div class="row"><div style="flex:1"><label>今日執勤車號（白名單）</label><select id="car" style="width:100%">' + veh.map(function (v) { return '<option' + (v === D.car ? ' selected' : '') + '>' + h(v) + '</option>'; }).join('') + '</select></div></div>' +
     '<div style="margin-top:6px"><label>清運路線篩選（依廠商規劃順序）</label><div class="chips" id="rchips"></div></div>' +
@@ -495,7 +529,7 @@ async function flushQueue() {
   }
   D._flushing = false; renderCalc(); if (D.code && $('lst')) loadSchoolToday();
 }
-setInterval(function () { if (S.user && S.user.role === 'DRIVER') flushQueue(); }, 30000);
+setInterval(function () { if (S.user && S.user.role === 'DRIVER' && !S.user.impersonating) flushQueue(); }, 30000);
 
 /* =====================================================================
  * 廠商內勤
@@ -829,7 +863,8 @@ function viewSchool() {
 function loadSchool() {
   call('schoolMonth', { ym: V.ym }).then(function (r) {
     V.sm = r;
-    $('stt').innerHTML = r.state.locked ? '<span class="pill pg">🔒 已鎖帳 ' + r.state.version + '</span>' : '<span class="pill pw">尚未鎖帳（資料仍可能勘誤）</span>';
+    $('stt').innerHTML = (r.state.locked ? '<span class="pill pg">🔒 已鎖帳 ' + r.state.version + '</span>' : '<span class="pill pw">尚未鎖帳（資料仍可能勘誤）</span>') +
+      ' <button class="btn s a" style="margin-left:8px" onclick="go(\'s2\')">🚚 查看今日路線進度 ›</button>';
     $('sl').innerHTML = '<div class="card"><div style="margin-bottom:8px">本月累計：<b style="color:var(--g);font-size:18px">' + r.totals.net.toFixed(1) + '</b> kg（' + r.totals.buckets + ' 桶）</div><div style="overflow:auto"><table class="t"><tr><th>清運日期（起迄）</th><th>車號</th><th>桶數</th><th>總毛重</th><th>扣皮重</th><th>淨重 kg</th><th>備註</th><th>照片</th></tr>' +
       (r.days.map(function (d) {
         return '<tr><td><b>' + roc(d.date) + '</b> ' + (d.buckets ? '(' + hm(d.first) + '-' + hm(d.last) + ')' : '') + '</td><td>' + h(d.car) + '</td><td>' + (d.buckets || '—') + '</td><td>' + d.gross.toFixed(1) + '</td><td>' + d.tare.toFixed(1) + '</td><td><b style="color:var(--g)">' + d.net.toFixed(1) + '</b></td><td>' + (d.zero ? '<span class="pill pb">停餐 0kg</span> ' : '') + (d.warns ? '<span class="pill pw">警示 ' + d.warns + '</span> ' : '') + d.notes.map(function (n) { return '<span class="pill pb">' + h(n) + '</span>'; }).join(' ') + '</td><td>' + (d.buckets ? '<button class="btn s" data-d="' + d.date + '">看照片</button>' : '') + '</td></tr>';
@@ -876,6 +911,67 @@ function thumbBook() {
     setTimeout(function () { w.print(); }, 800);
   }, function (e) { w.close(); toast(msg(e), true); });
 }
+function viewRouteProgress() {
+  $('main').innerHTML = '<div class="card">載入今日路線進度中…</div>';
+  call('routeProgress', {}).then(function (r) {
+    if (r.unconfigured) {
+      $('main').innerHTML = '<div class="card"><h3>🚚 今日路線進度</h3><div class="banner dr">本校目前尚未排定清運路線，請洽廠商內勤設定。</div></div>';
+      return;
+    }
+    var sum = r.summary || { total: 0, done: 0, zero: 0, pending: 0 };
+    var finished = sum.done + sum.zero;
+    var pct = sum.total ? Math.round(finished / sum.total * 100) : 0;
+    var selfIdx = -1;
+    r.schools.forEach(function (s, i) { if (s.isSelf) selfIdx = i; });
+    var self = selfIdx >= 0 ? r.schools[selfIdx] : null;
+    var selfMsg = '';
+    if (self) {
+      if (self.state === 'DONE') selfMsg = '✅ 本校（' + h(self.short) + '，站序 ' + h(self.routeCode || '—') + '）已於 <b>' + h(self.time) + '</b> 完成清運';
+      else if (self.state === 'ZERO') selfMsg = '🟦 本校（' + h(self.short) + '，站序 ' + h(self.routeCode || '—') + '）已於 <b>' + h(self.time) + '</b> 登錄停餐 0kg';
+      else {
+        var aheadPend = 0;
+        for (var i = 0; i < selfIdx; i++) if (r.schools[i].state === 'PENDING') aheadPend++;
+        selfMsg = '⏳ 本校（' + h(self.short) + '，站序 ' + h(self.routeCode || '—') + '）第 <b>' + (selfIdx + 1) + '</b> 站・待清運（前方尚有 ' + aheadPend + ' 校待清運）';
+      }
+    }
+    var vehHtml = (r.vehicles && r.vehicles.length)
+      ? r.vehicles.map(function (v) { return '<span class="pill pb">🚚 ' + h(v.car || '未填車號') + '（司機：' + h(v.driverName || v.driver) + '）</span>'; }).join(' ')
+      : '<span class="pill" style="background:#f1f5f9;color:#475569">今日尚無車輛回報</span>';
+    var statePill = function (st) {
+      if (st === 'DONE') return '<span class="pill pg">已收運</span>';
+      if (st === 'ZERO') return '<span class="pill pb">停餐 0kg</span>';
+      return '<span class="pill" style="background:#f1f5f9;color:#64748b">待清運</span>';
+    };
+    $('main').innerHTML = '<div class="card">' +
+      '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px">' +
+      '<div><b style="font-size:16px">🚚 ' + h(r.route) + ' 今日清運進度</b> <span style="font-size:12px;color:var(--mu)">（' + roc(r.date) + '｜更新 ' + h(r.updatedAt) + '）</span></div>' +
+      '<div><button class="btn s p" id="rt-ref">🔄 重新整理</button></div></div>' +
+      '<div style="margin-top:8px">' + vehHtml + '</div>' +
+      '<div style="margin-top:10px;display:flex;flex-wrap:wrap;align-items:center;gap:8px">' +
+      '<b>總進度：' + finished + ' / ' + sum.total + ' 校（' + pct + '%）</b>' +
+      '<span class="pill pg">已收運 ' + sum.done + '</span><span class="pill pb">停餐 ' + sum.zero + '</span><span class="pill" style="background:#f1f5f9;color:#475569">待清運 ' + sum.pending + '</span></div>' +
+      '<div class="pbar"><i style="width:' + pct + '%"></i></div>' +
+      (selfMsg ? '<div class="banner ' + (self && self.state === 'PENDING' ? 'dr' : 'ok') + '" style="margin:8px 0 0;padding:8px 12px;font-size:13px">' + selfMsg + '</div>' : '') +
+      '</div>' +
+      '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><h3 style="margin:0">同路線學校清單（共 ' + r.schools.length + ' 校）</h3>' +
+      (self ? '<button class="btn s rt-cards" id="rt-loc">🎯 捲動至本校</button>' : '') + '</div>' +
+      '<div class="rt-tbl" style="overflow:auto"><table class="t"><tr><th>站序</th><th>學校</th><th>去化情形</th><th>完成時間</th></tr>' +
+      (r.schools.map(function (s) {
+        return '<tr class="' + (s.isSelf ? 'rt-self' : '') + '"><td><b>' + h(s.routeCode || '—') + '</b></td><td>' + h(s.short) + (s.isSelf ? ' <span class="pill pg">📍 本校</span>' : '') + '</td><td>' + statePill(s.state) + '</td><td>' + (s.time ? '<b>' + h(s.time) + '</b>' : '—') + '</td></tr>';
+      }).join('') || '<tr><td colspan="4" style="color:var(--mu)">無學校資料</td></tr>') + '</table></div>' +
+      '<div class="rt-cards">' +
+      (r.schools.map(function (s) {
+        var dotCls = s.state === 'DONE' ? 'done' : (s.state === 'ZERO' ? 'zero' : 'pend');
+        var dotTxt = s.state === 'DONE' ? '✓' : (s.state === 'ZERO' ? '○' : '·');
+        return '<div class="rt-item ' + (s.isSelf ? 'self' : '') + '" ' + (s.isSelf ? 'id="rt-self-card"' : '') + '>' +
+          '<div class="rt-dot ' + dotCls + '">' + dotTxt + '</div>' +
+          '<div style="flex:1"><div><b>' + h(s.routeCode || '—') + '</b> ' + h(s.short) + (s.isSelf ? ' <span class="pill pg">📍 本校</span>' : '') + '</div>' +
+          '<div style="margin-top:4px;font-size:12px">' + statePill(s.state) + ' <span style="margin-left:6px;color:var(--tx)">' + (s.time ? '完成時間 <b>' + h(s.time) + '</b>' : '尚未清運') + '</span></div></div></div>';
+      }).join('') || '<div style="color:var(--mu)">無學校資料</div>') + '</div></div>';
+    $('rt-ref').onclick = viewRouteProgress;
+    if ($('rt-loc')) $('rt-loc').onclick = function () { var el = $('rt-self-card'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+  }, function (e) { $('main').innerHTML = '<div class="card"><div class="banner bad">' + h(msg(e)) + '</div></div>'; });
+}
 
 /* =====================================================================
  * 立約機關（大鵬國小／教育局）
@@ -899,12 +995,91 @@ function viewAccounts() {
   call('listAccounts').then(function (rows) {
     $('main').innerHTML = '<div class="card"><h3>新增帳號</h3><div class="row"><div><label>帳號</label><input id="na" placeholder="ZR-13 或 6 碼學校代號"></div><div><label>名稱</label><input id="nn"></div><div><label>角色</label><select id="nr"><option>DRIVER</option><option>VENDOR_ADMIN</option><option>SCHOOL_VIEWER</option><option>GOV_ADMIN</option></select></div><button class="btn p" id="nb">建立</button><button class="btn a" id="pv">為已填代號學校批次建立帳號</button></div></div>' +
       '<div class="card"><h3>帳號清單</h3><div style="overflow:auto"><table class="t"><tr><th>帳號</th><th>角色</th><th>名稱</th><th>需改密碼</th><th>最近登入</th><th></th></tr>' +
-      rows.map(function (a) { return '<tr><td>' + h(a.account) + '</td><td>' + h(a.role) + '</td><td>' + h(a.name) + '</td><td>' + h(a.mustChange) + '</td><td>' + h(a.lastLogin) + '</td><td><button class="btn s" data-r="' + h(a.account) + '">重置密碼</button></td></tr>'; }).join('') + '</table></div></div>';
+      rows.map(function (a) {
+        var canImp = a.role !== 'GOV_ADMIN' && a.active === 'TRUE';
+        return '<tr><td>' + h(a.account) + '</td><td>' + h(a.role) + '</td><td>' + h(a.name) + '</td><td>' + h(a.mustChange) + '</td><td>' + h(a.lastLogin) + '</td><td style="white-space:nowrap"><button class="btn s" data-r="' + h(a.account) + '">重置密碼</button>' +
+          (canImp ? ' <button class="btn s a" data-imp="' + h(a.account) + '" data-role="' + h(a.role) + '">🎭 模擬</button>' : '') + '</td></tr>';
+      }).join('') + '</table></div></div>';
     var show = function (r) { modal('<b>' + h(r.account) + ' 初始密碼（僅顯示一次，請立即抄錄並安全交付）</b><div style="font-size:26px;font-weight:900;margin:14px 0;letter-spacing:2px">' + h(r.initialPassword) + '</div><button class="btn" onclick="closeModal();viewAccounts()">關閉</button>'); };
     $('nb').onclick = function () { call('createAccount', { account: $('na').value, name: $('nn').value, role: $('nr').value }).then(show, function (e) { toast(msg(e), true); }); };
     $('pv').onclick = function () { call('provisionSchools').then(function (m) { toast('已建立 ' + m.length + ' 組學校帳號，初始密碼請至資料庫 InitialPasswords 工作表取得'); viewAccounts(); }, function (e) { toast(msg(e), true); }); };
     $('main').querySelectorAll('button[data-r]').forEach(function (b) { b.onclick = function () { if (confirm('重置 ' + b.dataset.r + ' 的密碼？')) call('resetPassword', { account: b.dataset.r }).then(show, function (e) { toast(msg(e), true); }); }; });
+    $('main').querySelectorAll('button[data-imp]').forEach(function (b) {
+      b.onclick = function () { startImpersonate(b.dataset.role, b.dataset.imp, b.dataset.role === 'SCHOOL_VIEWER' ? b.dataset.imp : ''); };
+    });
   }, function (e) { toast(msg(e), true); });
+}
+function openImpersonateModal() {
+  var selRole = 'SCHOOL_VIEWER';
+  var m = modal('<div style="display:flex;justify-content:space-between;align-items:center"><b>🎭 模擬其他身份（嚴格唯讀）</b><button class="btn s" onclick="closeModal()">關閉</button></div>' +
+    '<div class="warnbar" style="margin:10px 0">模擬模式下僅供檢視畫面與查驗問題，所有寫入／修改／鎖帳功能皆會被後端阻擋。</div>' +
+    '<label>1. 選擇要模擬的角色</label><div class="chips" id="imp-roles" style="margin-bottom:10px">' +
+    '<button type="button" class="on" data-ir="SCHOOL_VIEWER">🏫 學校檢視</button>' +
+    '<button type="button" data-ir="DRIVER">🚚 清運司機</button>' +
+    '<button type="button" data-ir="VENDOR_ADMIN">🏢 廠商內勤</button></div>' +
+    '<label>2. 搜尋並選擇目標帳號</label><input id="imp-q" placeholder="輸入關鍵字（代號、校名或姓名）" style="width:100%;margin-bottom:8px">' +
+    '<div id="imp-list" style="max-height:45vh;overflow:auto;border:1px solid var(--bd);border-radius:8px;padding:6px">載入中…</div>');
+  var accountsCache = null;
+  var drawList = function () {
+    var q = ($('imp-q').value || '').trim().toUpperCase();
+    var html = '';
+    if (selRole === 'SCHOOL_VIEWER') {
+      var list = (S.boot.schools || []).filter(function (s) {
+        return !q || s.schoolCode.indexOf(q) >= 0 || s.short.toUpperCase().indexOf(q) >= 0 || s.zone.indexOf(q) >= 0 || (s.route || '').toUpperCase().indexOf(q) >= 0;
+      });
+      html = list.map(function (s) {
+        return '<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 8px;border-bottom:1px solid #f1f5f9">' +
+          '<span><b>' + h(s.zone) + '</b>｜' + h(s.schoolCode) + ' ' + h(s.short) + (s.route ? ' <small style="color:var(--mu)">(' + h(s.route) + ')</small>' : '') + '</span>' +
+          '<button class="btn s p" data-go-role="SCHOOL_VIEWER" data-go-code="' + h(s.schoolCode) + '">進入模擬</button></div>';
+      }).join('') || '<div style="padding:12px;color:var(--mu)">無符合學校</div>';
+    } else if (accountsCache) {
+      var list2 = accountsCache.filter(function (a) {
+        return a.role === selRole && a.active === 'TRUE' && (!q || a.account.indexOf(q) >= 0 || (a.name || '').toUpperCase().indexOf(q) >= 0);
+      });
+      html = list2.map(function (a) {
+        return '<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 8px;border-bottom:1px solid #f1f5f9">' +
+          '<span><b>' + h(a.account) + '</b>｜' + h(a.name) + '</span>' +
+          '<button class="btn s p" data-go-role="' + h(a.role) + '" data-go-acct="' + h(a.account) + '">進入模擬</button></div>';
+      }).join('') || '<div style="padding:12px;color:var(--mu)">無符合帳號</div>';
+    } else {
+      html = '<div style="padding:12px;color:var(--mu)">載入帳號清單中…</div>';
+    }
+    $('imp-list').innerHTML = html;
+    $('imp-list').querySelectorAll('button[data-go-role]').forEach(function (b) {
+      b.onclick = function () { startImpersonate(b.dataset.goRole, b.dataset.goAcct || '', b.dataset.goCode || ''); };
+    });
+  };
+  m.querySelectorAll('#imp-roles button').forEach(function (b) {
+    b.onclick = function () {
+      selRole = b.dataset.ir;
+      m.querySelectorAll('#imp-roles button').forEach(function (x) { x.classList.toggle('on', x === b); });
+      if (selRole !== 'SCHOOL_VIEWER' && !accountsCache) {
+        call('listAccounts').then(function (rows) { accountsCache = rows; drawList(); }, function (e) { toast(msg(e), true); });
+      }
+      drawList();
+    };
+  });
+  $('imp-q').oninput = drawList;
+  drawList();
+}
+function startImpersonate(role, account, schoolCode) {
+  call('impersonate', { role: role, account: account, schoolCode: schoolCode }).then(function (r) {
+    S.realToken = S.realToken || S.token;
+    sessionStorage.setItem('tcfw_imp_tk', r.token);
+    S.token = r.token; S.user = r.user; S.offset = r.serverNow - Date.now();
+    resetClientState();
+    afterLogin();
+  }, function (e) { toast(msg(e), true); });
+}
+function exitImpersonate() {
+  var realTk = S.realToken || sessionStorage.getItem('tcfw_tk');
+  call('exitImpersonate').catch(function () { return null; }).then(function () {
+    sessionStorage.removeItem('tcfw_imp_tk');
+    if (!realTk) return logout();
+    S.token = realTk; S.realToken = null;
+    resetClientState();
+    call('me').then(function (r) { S.user = r.user; afterLogin(); }, function () { logout(); });
+  });
 }
 function viewAuditLog() {
   call('auditLog').then(function (rows) {
