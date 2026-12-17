@@ -365,7 +365,7 @@ function renderDrvBar() {
   if ($('drv-bar-r')) $('drv-bar-r').textContent = (D.car || '未選車') + ' · ' + (D.route || '全部');
 }
 function renderRouteChips() {
-  var opts = [['', '全部'], ['第一台車', '一車(屯)'], ['第二台車', '二車(山)'], ['第三台車', '三車(南)'], ['第四台車', '四車(海)']];
+  var opts = [['', '全部'], ['第一路線', '一線(屯)'], ['第二路線', '二線(山)'], ['第三路線', '三線(南)'], ['第四路線', '四線(海)']];
   $('rchips').innerHTML = opts.map(function (o) {
     return '<button data-r="' + o[0] + '" class="' + (D.route === o[0] ? 'on' : '') + '">' + o[1] + '</button>';
   }).join('');
@@ -579,7 +579,7 @@ function loadAudit() {
 }
 function viewStatus() {
   V.date = V.date || todayStr();
-  $('main').innerHTML = '<div class="card"><div class="row"><div><label>日期</label><input type="date" id="vd" value="' + V.date + '"></div><div><label>路線車次</label><select id="vr"><option value="">全部路線</option><option value="第一台車">第一台車(屯)</option><option value="第二台車">第二台車(山)</option><option value="第三台車">第三台車(南)</option><option value="第四台車">第四台車(海)</option></select></div><button class="btn p" id="vgo">查詢</button></div></div><div id="vl"></div>';
+  $('main').innerHTML = '<div class="card"><div class="row"><div><label>日期</label><input type="date" id="vd" value="' + V.date + '"></div><div><label>清運路線</label><select id="vr"><option value="">全部路線</option><option value="第一路線">第一路線(屯)</option><option value="第二路線">第二路線(山)</option><option value="第三路線">第三路線(南)</option><option value="第四路線">第四路線(海)</option></select></div><button class="btn p" id="vgo">查詢</button></div></div><div id="vl"></div>';
   var run = function () {
     V.date = $('vd').value;
     var rt = $('vr').value;
@@ -652,7 +652,7 @@ function vmRenderVehicles() {
     $('vm-body').innerHTML = '<div class="card"><h3>新增／編輯車輛</h3><div class="row">' +
       '<div><label>車牌號碼</label><input id="vm-plate" placeholder="例：KEG-1234" style="width:130px"></div>' +
       '<div><label>指派司機</label><select id="vm-drv"><option value="">（未指定）</option>' + drvs.map(function (d) { return '<option value="' + h(d.account) + '">' + h(d.account) + ' ' + h(d.name) + '</option>'; }).join('') + '</select></div>' +
-      '<div style="flex:1;min-width:160px"><label>備註</label><input id="vm-note" placeholder="例：第一台車（屯區）" style="width:100%"></div>' +
+      '<div style="flex:1;min-width:160px"><label>備註</label><input id="vm-note" placeholder="例：第一路線（屯區）" style="width:100%"></div>' +
       '<div style="padding-bottom:6px"><label style="display:flex;align-items:center;gap:5px;margin:0;cursor:pointer"><input type="checkbox" id="vm-act" checked> 啟用</label></div>' +
       '<button class="btn p" id="vm-save">💾 儲存車輛</button><button class="btn" id="vm-rst">清除</button></div></div>' +
       '<div class="card"><h3>車輛清單（共 ' + vehs.length + ' 輛）</h3><div style="overflow:auto"><table class="t"><tr><th>車牌</th><th>指派司機</th><th>備註</th><th>狀態</th><th>操作</th></tr>' +
@@ -691,7 +691,7 @@ function vmRenderVehicles() {
 }
 function vmRenderRoutes() {
   V.mRoute = V.mRoute != null ? V.mRoute : '';
-  var stdRoutes = ['第一台車', '第二台車', '第三台車', '第四台車'];
+  var stdRoutes = ['第一路線', '第二路線', '第三路線', '第四路線'];
   var schools = S.boot.schools.filter(function (s) {
     if (V.mRoute === '__NONE__') return !s.route;
     return !V.mRoute || s.route === V.mRoute;
