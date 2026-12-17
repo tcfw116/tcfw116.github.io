@@ -40,20 +40,21 @@ table.t{width:100%;border-collapse:collapse;font-size:13px}table.t th,table.t td
 .audit.warn{border-color:#fb923c;background:#fffaf5}
 @media(max-width:760px){.audit{grid-template-columns:1fr}}
 /* driver */
-.drv{max-width:460px;margin:0 auto}
-.drv-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#fff;border:1px solid var(--bd);border-radius:10px;padding:8px 11px;margin-bottom:8px;cursor:pointer;font-size:13px}
-.drv-bar .sub{font-size:12px;color:var(--mu);white-space:nowrap}
-.drv-opt-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:6px;border-bottom:1px dashed #e2e8f0;margin-bottom:6px;font-size:13px;font-weight:700}
+.drv{max-width:460px;margin:0 auto;font-size:15px}
+.drv select,.drv input{font-size:15px}
+.drv-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#fff;border:1px solid var(--bd);border-radius:10px;padding:10px 12px;margin-bottom:8px;cursor:pointer;font-size:16px}
+.drv-bar .sub{font-size:14px;color:var(--mu);white-space:nowrap}
+.drv-opt-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:6px;border-bottom:1px dashed #e2e8f0;margin-bottom:6px;font-size:15px;font-weight:700}
 .cam{background:#0f172a;border-radius:12px;overflow:hidden;position:relative}
 .cam video{width:100%;display:block;max-height:46vh;object-fit:cover;background:#000}
 .cam .tag{position:absolute;top:6px;left:8px;background:rgba(0,0,0,.6);color:#86efac;font-size:11px;padding:2px 7px;border-radius:6px}
-.big{font-size:26px;font-weight:900;text-align:right;color:var(--g);border:1px solid #cbd5e1;border-radius:10px;padding:5px 12px;background:#fff}
+.big{font-size:32px;font-weight:900;text-align:right;color:var(--g);border:1px solid #cbd5e1;border-radius:10px;padding:6px 14px;background:#fff}
 .pad{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
-.pad button{padding:10px 0;font-size:18px;font-weight:800;border:1px solid #cbd5e1;border-radius:9px;background:#fff;box-shadow:0 1px 0 #cbd5e1}
-.pad button.x{background:#fee2e2;color:#b91c1c;font-size:14px}
-.chips{display:flex;gap:6px}.chips button{flex:1;padding:7px 2px;border:1px solid #cbd5e1;border-radius:8px;background:#f1f5f9;font-weight:700;font-size:12px}
+.pad button{padding:10px 0;font-size:22px;font-weight:800;border:1px solid #cbd5e1;border-radius:9px;background:#fff;box-shadow:0 1px 0 #cbd5e1}
+.pad button.x{background:#fee2e2;color:#b91c1c;font-size:16px}
+.chips{display:flex;gap:6px}.chips button{flex:1;padding:8px 2px;border:1px solid #cbd5e1;border-radius:8px;background:#f1f5f9;font-weight:700;font-size:14px}
 .chips button.on{background:var(--gl);border-color:var(--g);color:var(--g)}
-.shoot{width:100%;padding:13px;font-size:16px;font-weight:900;background:var(--g);color:#fff;border:0;border-radius:12px}
+.shoot{width:100%;padding:14px;font-size:18px;font-weight:900;background:var(--g);color:#fff;border:0;border-radius:12px}
 .shoot:disabled{opacity:.6}
 .warnbar{background:var(--wl);border:1px solid #fb923c;color:#9a3412;font-weight:700;padding:7px 10px;border-radius:8px;font-size:13px}
 .banner{padding:12px 14px;border-radius:10px;font-weight:800;margin-bottom:12px}
@@ -227,6 +228,7 @@ function shell() {
   setInterval(function () { var p = tp(srvNow()); if ($('clk')) $('clk').textContent = roc(p.year + '-' + p.month + '-' + p.day) + ' ' + p.hour + ':' + p.minute + ':' + p.second; }, 1000);
   var tabs = { DRIVER: [['drv', '📷 過磅拍照']], VENDOR_ADMIN: [['v1', '🔍 每日審單'], ['v2', '🏫 出勤狀態'], ['v3', '🔒 月結鎖帳與列印'], ['v4', '🚚 車輛/路線/司機']], SCHOOL_VIEWER: [['s1', '📅 每日清運檢視']], GOV_ADMIN: [['g1', '📊 全區總覽'], ['g2', '🔓 月結解鎖'], ['g3', '👤 帳號管理'], ['g4', '📜 稽核紀錄']] }[u.role];
   $('nav').innerHTML = tabs.map(function (t) { return '<button data-t="' + t[0] + '">' + t[1] + '</button>'; }).join('');
+  if (tabs.length <= 1) $('nav').style.display = 'none';
   $('nav').querySelectorAll('button').forEach(function (b) { b.onclick = function () { go(b.dataset.t); }; });
   go(tabs[0][0]);
 }
@@ -263,15 +265,15 @@ function viewDriver() {
     '<div style="margin-top:6px"><label>清運學校　<span id="gpsst" style="color:var(--mu)"></span></label><select id="sch" style="width:100%"></select></div></div>' +
     '<div class="card" style="padding:11px;margin-bottom:0">' +
     '<input id="ffile" type="file" accept="image/*" capture="environment" style="display:none">' +
-    '<div class="drv-opt-bar"><span>#<span id="bno-lbl">01</span> 桶 · <span id="cap-lbl">200</span>L (<span id="tare-lbl">11.5</span>kg)</span><button type="button" class="btn s" id="drv-opt-btn">⚙️ 桶規/桶號</button></div>' +
-    '<div id="drv-opt" style="display:none;margin-bottom:8px;padding-bottom:8px;border-bottom:1px dashed #e2e8f0"><div class="row"><div><label>桶號 #</label><input id="bno" style="width:64px;text-align:center;font-size:18px;font-weight:800"></div>' +
+    '<div class="drv-opt-bar"><span>#<span id="bno-lbl">01</span> 桶 · <span id="cap-lbl">200</span>L (<span id="tare-lbl">11.5</span>kg)</span><button type="button" class="btn" id="drv-opt-btn" style="padding:5px 10px;font-size:14px">⚙️ 桶規/桶號</button></div>' +
+    '<div id="drv-opt" style="display:none;margin-bottom:8px;padding-bottom:8px;border-bottom:1px dashed #e2e8f0"><div class="row"><div><label>桶號 #</label><input id="bno" style="width:68px;text-align:center;font-size:18px;font-weight:800"></div>' +
     '<div style="flex:1"><label>桶規與標準桶重（貼紙標示）</label><div class="chips" id="chips"></div></div>' +
-    '<div><label>桶重 kg</label><input id="tare" type="number" step="0.1" style="width:78px"></div></div></div>' +
-    '<div style="margin:2px 0 4px;display:flex;justify-content:space-between;font-size:13px;font-weight:700"><span>毛重（磅秤）</span><span>淨重 <b id="net" style="color:var(--b);font-size:17px">0.0</b> kg</span></div>' +
+    '<div><label>桶重 kg</label><input id="tare" type="number" step="0.1" style="width:82px"></div></div></div>' +
+    '<div style="margin:2px 0 4px;display:flex;justify-content:space-between;font-size:15px;font-weight:700"><span>毛重（磅秤）</span><span>淨重 <b id="net" style="color:var(--b);font-size:20px">0.0</b> kg</span></div>' +
     '<div class="big" id="gross">0</div><div id="ovw" class="warnbar" style="display:none;margin-top:6px"></div>' +
     '<div class="pad" style="margin-top:8px">' + ['7', '8', '9', '⌫', '4', '5', '6', 'C', '1', '2', '3', '.'].map(function (k) { return '<button data-k="' + k + '"' + (k === '⌫' || k === 'C' ? ' class="x"' : '') + '>' + k + '</button>'; }).join('') + '<button data-k="0" style="grid-column:span 3">0</button><button data-k="." style="visibility:hidden"></button></div>' +
     '<button class="shoot" id="shoot" style="margin-top:8px">📸 拍本桶並即時上傳</button></div>' +
-    '<div style="display:flex;align-items:center;gap:6px;margin-top:8px;flex-wrap:wrap"><button type="button" class="btn s" id="lst-btn">📋 今日已上傳 (<span id="lst-cnt">0</span>)</button><button type="button" class="btn s" id="zero">⭕ 0 kg 停餐</button><span id="qb" class="pill pw" style="display:none"></span></div>' +
+    '<div style="display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap"><button type="button" class="btn" id="lst-btn" style="padding:7px 11px;font-size:14px">📋 今日已上傳 (<span id="lst-cnt">0</span>)</button><button type="button" class="btn" id="zero" style="padding:7px 11px;font-size:14px">⭕ 0 kg 停餐</button><span id="qb" class="pill pw" style="display:none"></span></div>' +
     '<div id="lst-wrap" class="card" style="display:none;margin-top:8px"><h3 id="lsttl" style="font-size:13px;margin:0 0 6px">今日已上傳</h3><div id="lst"></div></div></div>';
   $('drv-bar').onclick = function () { var c = $('drv-cfg'); c.style.display = c.style.display === 'none' ? 'block' : 'none'; };
   $('drv-opt-btn').onclick = function () { var o = $('drv-opt'); o.style.display = o.style.display === 'none' ? 'block' : 'none'; };
