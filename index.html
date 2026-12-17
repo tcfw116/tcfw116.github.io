@@ -69,7 +69,11 @@ table.t{width:100%;border-collapse:collapse;font-size:13px}table.t th,table.t td
 .rt-item{display:flex;gap:10px;padding:10px;border:1px solid var(--bd);border-radius:10px;margin-bottom:8px;background:#fff;align-items:center}
 .rt-item.self{background:var(--gl);border-color:var(--g);border-width:2px}
 .rt-dot{width:24px;height:24px;border-radius:99px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:900;flex-shrink:0}
-.rt-dot.done{background:var(--g);color:#fff}.rt-dot.zero{background:var(--b);color:#fff}.rt-dot.pend{background:#e2e8f0;color:#475569}
+.rt-dot.done{background:var(--g);color:#fff}.rt-dot.zero{background:var(--b);color:#fff}.rt-dot.pend{background:#e2e8f0;color:#475569}.rt-dot.warn{background:var(--w);color:#fff}
+.vload{background:#fff;border:1px solid var(--bd);border-radius:10px;padding:8px 11px;margin-bottom:8px;font-size:13px}
+.vload.warn{background:var(--wl);border-color:#fb923c;color:#9a3412}
+.vload.full{background:var(--rl);border-color:var(--r);color:#991b1b}
+.pbar.w>i{background:var(--w)}.pbar.r>i{background:var(--r)}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -243,7 +247,7 @@ function renderLogin() {
 function logout() { localStorage.removeItem('tcfw_tk'); sessionStorage.removeItem('tcfw_tk'); sessionStorage.removeItem('tcfw_imp_tk'); stopCam(); location.reload(); }
 function resetClientState() {
   stopCam();
-  D = { car: '', route: '', code: '', cap: 200, tare: 11.5, gross: '0', bucketNo: '01', records: [], stream: null, pos: null, busy: false, fileMode: false };
+  D = { car: '', route: '', code: '', cap: 200, tare: 11.5, gross: '0', bucketNo: '01', records: [], stream: null, pos: null, busy: false, fileMode: false, load: null };
   V = { date: '', code: '', ym: '' };
   PHOTO.cache = {}; PHOTO.q = []; PHOTO.run = 0;
   closeModal();
@@ -319,6 +323,7 @@ function viewDriver() {
   $('main').innerHTML = '<div class="drv" id="drv">' +
     (isImp ? '<div class="warnbar" style="margin-bottom:8px">🎭 模擬檢視模式（唯讀）：僅供畫面測試，不可上傳過磅或登錄停餐</div>' : '') +
     '<div class="drv-bar" id="drv-bar"><span id="drv-bar-l">📍 載入中…</span><span class="sub"><span id="drv-bar-r"></span> ▾ 切換</span></div>' +
+    '<div id="vload-box"></div>' +
     '<div id="drv-cfg" class="card" style="display:none;padding:10px;margin-bottom:8px"><div class="row"><div style="flex:1"><label>今日執勤車號（白名單）</label><select id="car" style="width:100%">' + veh.map(function (v) { return '<option' + (v === D.car ? ' selected' : '') + '>' + h(v) + '</option>'; }).join('') + '</select></div></div>' +
     '<div style="margin-top:6px"><label>清運路線篩選（依廠商規劃順序）</label><div class="chips" id="rchips"></div></div>' +
     '<div style="margin-top:6px"><label>清運學校　<span id="gpsst" style="color:var(--mu)"></span></label><select id="sch" style="width:100%"></select></div></div>' +
@@ -332,17 +337,19 @@ function viewDriver() {
     '<div class="big" id="gross">0</div><div id="ovw" class="warnbar" style="display:none;margin-top:6px"></div>' +
     '<div class="pad" style="margin-top:8px">' + ['7', '8', '9', '⌫', '4', '5', '6', 'C', '1', '2', '3', '.'].map(function (k) { return '<button data-k="' + k + '"' + (k === '⌫' || k === 'C' ? ' class="x"' : '') + '>' + k + '</button>'; }).join('') + '<button data-k="0" style="grid-column:span 3">0</button><button data-k="." style="visibility:hidden"></button></div>' +
     '<button class="shoot" id="shoot" style="margin-top:8px">📸 拍本桶並即時上傳</button></div>' +
-    '<div style="display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap"><button type="button" class="btn" id="lst-btn" style="padding:7px 11px;font-size:14px">📋 今日已上傳 (<span id="lst-cnt">0</span>)</button><button type="button" class="btn" id="zero" style="padding:7px 11px;font-size:14px">⭕ 0 kg 停餐</button><span id="qb" class="pill pw" style="display:none"></span></div>' +
+    '<div style="display:flex;align-items:center;gap:6px;margin-top:10px;flex-wrap:wrap"><button type="button" class="btn" id="lst-btn" style="padding:7px 10px;font-size:13px">📋 已上傳 (<span id="lst-cnt">0</span>)</button><button type="button" class="btn" id="zero" style="padding:7px 10px;font-size:13px">⭕ 0kg停餐</button><button type="button" class="btn" id="unload-btn" style="padding:7px 10px;font-size:13px">🏭 卸載清空</button><button type="button" class="btn" id="inc-btn" style="padding:7px 10px;font-size:13px;border-color:var(--r);color:var(--r)">🚨 異常通報</button><span id="qb" class="pill pw" style="display:none"></span></div>' +
     '<div id="lst-wrap" class="card" style="display:none;margin-top:8px"><h3 id="lsttl" style="font-size:13px;margin:0 0 6px">今日已上傳</h3><div id="lst"></div></div></div>';
   $('drv-bar').onclick = function () { var c = $('drv-cfg'); c.style.display = c.style.display === 'none' ? 'block' : 'none'; };
   $('drv-opt-btn').onclick = function () { var o = $('drv-opt'); o.style.display = o.style.display === 'none' ? 'block' : 'none'; };
   $('lst-btn').onclick = function () { var w = $('lst-wrap'); w.style.display = w.style.display === 'none' ? 'block' : 'none'; };
-  $('car').onchange = function () { D.car = this.value; localStorage.setItem('tcfw_car', D.car); renderDrvBar(); };
+  $('car').onchange = function () { D.car = this.value; if (!isImp) localStorage.setItem('tcfw_car', D.car); renderDrvBar(); loadVehicleLoad(); };
   $('sch').onchange = function () { D.code = this.value; renderDrvBar(); loadSchoolToday(); };
   $('bno').oninput = function () { D.bucketNo = this.value; renderCalc(); };
   $('tare').oninput = function () { D.tare = parseFloat(this.value) || 0; renderCalc(); };
   document.querySelectorAll('.pad button[data-k]').forEach(function (b) { b.onclick = function () { padKey(b.dataset.k); }; });
   $('shoot').onclick = pickPhotoAndShoot; $('zero').onclick = shootZero;
+  $('unload-btn').onclick = function () { openUnloadModal(false); };
+  $('inc-btn').onclick = openIncidentModal;
   $('ffile').onchange = function () {
     var f = this.files[0]; this.value = '';
     if (!f) return;
@@ -351,7 +358,7 @@ function viewDriver() {
     }
     shoot(f);
   };
-  renderChips(); renderRouteChips(); renderSchoolOpts(); renderDrvBar(); startGps(); loadSchoolToday(); renderCalc(); flushQueue();
+  renderChips(); renderRouteChips(); renderSchoolOpts(); renderDrvBar(); startGps(); loadSchoolToday(); loadVehicleLoad(); renderCalc(); if (!isImp) flushQueue();
   window.addEventListener('online', flushQueue);
 }
 function renderDrvBar() {
@@ -461,7 +468,7 @@ function renderList() {
   $('lst').querySelectorAll('button[data-v]').forEach(function (b) {
     b.onclick = function () {
       if (!confirm('確定刪除此筆並重新拍攝？（刪除會留存稽核紀錄）')) return;
-      call('voidRecord', { id: b.dataset.v, ym: ymOfDate(todayStr()) }).then(function () { toast('已刪除，請重拍'); loadSchoolToday(); }, function (e) { toast(msg(e), true); });
+      call('voidRecord', { id: b.dataset.v, ym: ymOfDate(todayStr()) }).then(function () { toast('已刪除，請重拍'); loadSchoolToday(); loadVehicleLoad(); }, function (e) { toast(msg(e), true); });
     };
   });
 }
@@ -501,11 +508,13 @@ async function shoot(file) {
     var payload = { clientId: uuid(), schoolCode: D.code, car: D.car, bucketNo: bno, cap: D.cap, tare: tare, gross: gross, photo: photo, src: 'CAM_FILE', lat: D.pos ? D.pos.lat : '', lng: D.pos ? D.pos.lng : '', clientTs: Date.now() + S.offset };
     try {
       var rec = await call('addBucket', payload); D.records.push(rec); toast('✅ #' + bno + ' 已上傳');
+      if (rec.vehicleLoad) { D.load = rec.vehicleLoad; renderVehicleLoad(); }
       if (rec.warn) toast('⚠️ ' + rec.warn, true);
     } catch (e) {
       if (isSrvErr(e)) throw e;
       var q = getQ(); q.push(payload); setQ(q);
       D.records.push({ id: 'q' + payload.clientId, kind: 'BUCKET', bucketNo: ('0' + bno).slice(-2), gross: gross, tare: tare, net: net, time: '', pending: true });
+      renderVehicleLoad();
       toast('網路異常，已暫存本機，連線後自動補傳（請當日內完成）', true);
     }
     D.gross = '0'; D.bucketNo = nextNo(); renderList(); renderCalc();
@@ -530,6 +539,142 @@ async function flushQueue() {
   D._flushing = false; renderCalc(); if (D.code && $('lst')) loadSchoolToday();
 }
 setInterval(function () { if (S.user && S.user.role === 'DRIVER' && !S.user.impersonating) flushQueue(); }, 30000);
+
+function loadVehicleLoad() {
+  if (!D.car || !$('vload-box')) return;
+  call('vehicleLoad', { plate: D.car }).then(function (ld) {
+    D.load = ld; renderVehicleLoad();
+  }, function () { /* ignore */ });
+}
+function renderVehicleLoad() {
+  var box = $('vload-box'); if (!box || !D.load) return;
+  var ld = D.load;
+  var isImp = !!(S.user && S.user.impersonating);
+  var q = isImp ? [] : getQ().filter(function (x) { return x.car === D.car; });
+  var curB = ld.currentBuckets + q.length;
+  var curNet = r1(ld.currentNet + q.reduce(function (a, x) { return a + Math.max(0, (Number(x.gross) || 0) - (Number(x.tare) || 0)); }, 0));
+  var pctB = ld.maxBuckets ? Math.round(curB / ld.maxBuckets * 100) : 0;
+  var pctK = ld.maxKg ? Math.round(curNet / ld.maxKg * 100) : 0;
+  var pct = Math.max(pctB, pctK);
+  var cls = pct >= 100 ? 'full' : (pct >= 80 ? 'warn' : '');
+  var barCls = pct >= 100 ? 'r' : (pct >= 80 ? 'w' : '');
+  var canUndo = ld.lastUnload && ld.lastUnload.driver === S.user.account && (Date.now() - ld.lastUnload.serverTs) < 30 * 60000;
+  var html = '<div class="vload ' + cls + '">' +
+    '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">' +
+    '<span>🚚 <b>' + h(ld.plate) + '</b> 車載：<b>' + curB + (ld.maxBuckets ? ' / ' + ld.maxBuckets : '') + ' 桶</b> · 淨重 <b>' + curNet.toFixed(1) + '</b>' + (ld.maxKg ? ' / ' + ld.maxKg : '') + ' kg' + (q.length ? ' <small>(含待補' + q.length + ')</small>' : '') + '</span>' +
+    (pct ? '<span class="pill ' + (pct >= 100 ? 'pr' : (pct >= 80 ? 'pw' : 'pg')) + '">' + pct + '%</span>' : '') + '</div>' +
+    ((ld.maxBuckets || ld.maxKg) ? '<div class="pbar ' + barCls + '" style="height:6px;margin:5px 0 2px"><i style="width:' + Math.min(100, pct) + '%"></i></div>' : '') +
+    (pct >= 100 ? '<div style="font-weight:800;margin-top:4px">🚨 車載已達上限！請先送抵去化場卸載清空</div>' : (pct >= 80 ? '<div style="font-weight:700;margin-top:4px">⚠️ 接近滿載，請評估前往去化場或通知內勤</div>' : '')) +
+    (pct >= 80 ? '<button type="button" class="btn w s" style="margin-top:6px;width:100%" onclick="openUnloadModal(false)">🏭 我已送抵去化場・清空車載</button>' : '') +
+    (ld.yesterdayUnclosed ? '<div style="margin-top:6px;padding-top:6px;border-top:1px dashed #cbd5e1;display:flex;justify-content:space-between;align-items:center;gap:6px"><span style="color:#9a3412">⚠️ 昨日(' + roc(ld.yesterdayUnclosed.date) + ')尚有 ' + ld.yesterdayUnclosed.buckets + ' 桶未登記清空</span><button type="button" class="btn s w" onclick="openUnloadModal(true)">補登清空</button></div>' : '') +
+    (canUndo ? '<div style="margin-top:4px;font-size:12px;color:var(--mu)">已於 ' + h(ld.lastUnload.time) + ' 清空 ' + ld.lastUnload.snapBuckets + ' 桶 <a href="javascript:void(0)" style="color:var(--r)" onclick="undoLastUnload(\'' + h(ld.lastUnload.id) + '\')">誤按復原</a></div>' : '') +
+    '</div>';
+  box.innerHTML = html;
+}
+function openUnloadModal(forYesterday) {
+  if (!D.car) return toast('請先選擇車號', true);
+  var ld = D.load || { plate: D.car, currentBuckets: 0, currentNet: 0 };
+  var y = forYesterday && ld.yesterdayUnclosed;
+  var bCnt = y ? y.buckets : ld.currentBuckets;
+  var nKg = y ? y.net : ld.currentNet;
+  var facs = ['外埔綠能生態園區', '文山廠', '后里廠', '其他去化場'];
+  var m = modal('<div style="display:flex;justify-content:space-between;align-items:center"><b>🏭 ' + (forYesterday ? '補登昨日去化場卸載清空' : '送抵去化場・清空車載') + '</b><button class="btn s" onclick="closeModal()">關閉</button></div>' +
+    '<div class="banner dr" style="margin:10px 0;font-size:13px">車號：<b>' + h(D.car) + '</b><br>本次將清空歸零：<b>' + bCnt + ' 桶（約 ' + Number(nKg || 0).toFixed(1) + ' kg）</b><br><small>※ 僅將車載計數器歸零並留存卸載紀錄，不會影響各校已上傳過磅明細。</small></div>' +
+    '<label>去化場／再利用廠（可點選或輸入）</label><div class="chips" id="ul-facs" style="flex-wrap:wrap;margin-bottom:6px">' +
+    facs.map(function (f) { return '<button type="button" data-f="' + h(f) + '">' + h(f) + '</button>'; }).join('') + '</div>' +
+    '<input id="ul-fac" placeholder="去化場名稱（選填）" style="width:100%;margin-bottom:8px">' +
+    '<input id="ul-note" placeholder="備註（選填）" style="width:100%;margin-bottom:12px">' +
+    '<div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" onclick="closeModal()">取消</button><button class="btn w" id="ul-go">確認已卸載並歸零</button></div>');
+  m.querySelectorAll('#ul-facs button').forEach(function (b) {
+    b.onclick = function () { $('ul-fac').value = b.dataset.f; m.querySelectorAll('#ul-facs button').forEach(function (x) { x.classList.toggle('on', x === b); }); };
+  });
+  $('ul-go').onclick = function () {
+    $('ul-go').disabled = true;
+    call('addUnload', {
+      clientId: uuid(), plate: D.car, forYesterday: !!forYesterday,
+      facility: $('ul-fac').value.trim(), note: $('ul-note').value.trim(),
+      lat: D.pos ? D.pos.lat : '', lng: D.pos ? D.pos.lng : ''
+    }).then(function (r) {
+      closeModal(); D.load = r.vehicleLoad; renderVehicleLoad(); toast('✅ 已登記卸載並清空車載');
+    }, function (e) { $('ul-go').disabled = false; toast(msg(e), true); });
+  };
+}
+function undoLastUnload(id) {
+  if (!confirm('確定復原剛才的卸載清空紀錄？')) return;
+  call('voidUnload', { id: id }).then(function (r) {
+    D.load = r.vehicleLoad; renderVehicleLoad(); toast('已復原卸載紀錄');
+  }, function (e) { toast(msg(e), true); });
+}
+function openIncidentModal() {
+  if (!D.car) return toast('請先選擇車號', true);
+  var sc = S.boot.schools.filter(function (s) { return s.schoolCode === D.code; })[0] || {};
+  var selType = 'GATE_CLOSED', selScope = 'SCHOOL', photoFile = null;
+  var types = [
+    ['GATE_CLOSED', '🚪 校門未開', 'SCHOOL'],
+    ['TRUCK_FULL', '📦 車輛滿載', 'VEHICLE'],
+    ['BREAKDOWN', '🔧 車輛故障', 'VEHICLE'],
+    ['OTHER', '📝 其他狀況', 'SCHOOL']
+  ];
+  var quickNotes = ['等候10分鐘無人應門', '已電聯校方窗口', '先往去化場下午補收', '等待備援車接駁', '道路封閉改道中'];
+  var m = modal('<div style="display:flex;justify-content:space-between;align-items:center"><b>🚨 司機異常通報</b><button class="btn s" onclick="closeModal()">關閉</button></div>' +
+    '<div style="font-size:12px;color:var(--mu);margin:6px 0">車號：<b>' + h(D.car) + '</b>｜目前學校：<b>' + h(sc.short || '未選') + '</b>｜路線：<b>' + h(sc.route || D.route || '未指定') + '</b></div>' +
+    '<label>1. 選擇異常狀況</label><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px" id="inc-types">' +
+    types.map(function (t, i) { return '<button type="button" class="btn' + (i === 0 ? ' d' : '') + '" data-it="' + t[0] + '" data-sc="' + t[2] + '">' + t[1] + '</button>'; }).join('') + '</div>' +
+    '<div id="inc-scope-hint" class="warnbar" style="margin-bottom:10px">影響範圍：僅標記【' + h(sc.short || '當前學校') + '】，須拍攝 1 張現場照作為到場佐證</div>' +
+    '<label id="inc-ph-lbl">2. 現場照片（校門未開必填，自動壓時間＋GPS）</label>' +
+    '<div style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input id="inc-file" type="file" accept="image/*" capture="environment" style="flex:1"><span id="inc-ph-st" style="font-size:12px;color:var(--mu)">未拍攝</span></div>' +
+    '<label>3. 說明備註（可點快選免打字）</label><div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:6px" id="inc-qnotes">' +
+    quickNotes.map(function (n) { return '<button type="button" class="btn s" data-qn="' + h(n) + '">' + h(n) + '</button>'; }).join('') + '</div>' +
+    '<input id="inc-note" placeholder="補充說明…" style="width:100%;margin-bottom:12px">' +
+    '<div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" onclick="closeModal()">取消</button><button class="btn d" id="inc-go">🚨 送出異常通報</button></div>');
+  var syncHint = function () {
+    if (selType === 'GATE_CLOSED') {
+      $('inc-scope-hint').textContent = '影響範圍：僅標記【' + (sc.short || '當前學校') + '】，須拍攝 1 張現場照作為到場佐證（不計入停餐 0kg）';
+      $('inc-ph-lbl').textContent = '2. 現場照片（必填，自動壓時間＋GPS）';
+    } else if (selScope === 'VEHICLE') {
+      $('inc-scope-hint').textContent = '影響範圍：整台車／本路線（' + (sc.route || D.route || '所屬路線') + '），將即時通知內勤並於同路線學校進度公告';
+      $('inc-ph-lbl').textContent = '2. 現場照片（選填，自動壓時間＋GPS）';
+    } else {
+      $('inc-scope-hint').textContent = '影響範圍：標記【' + (sc.short || '當前學校') + '】並即時通知廠商內勤';
+      $('inc-ph-lbl').textContent = '2. 現場照片（選填，自動壓時間＋GPS）';
+    }
+  };
+  m.querySelectorAll('#inc-types button').forEach(function (b) {
+    b.onclick = function () {
+      selType = b.dataset.it; selScope = b.dataset.sc;
+      m.querySelectorAll('#inc-types button').forEach(function (x) { x.classList.toggle('d', x === b); });
+      syncHint();
+    };
+  });
+  m.querySelectorAll('#inc-qnotes button').forEach(function (b) {
+    b.onclick = function () { $('inc-note').value = b.dataset.qn; };
+  });
+  $('inc-file').onchange = function () {
+    photoFile = this.files[0] || null;
+    $('inc-ph-st').textContent = photoFile ? '✅ 已選取照片' : '未拍攝';
+  };
+  $('inc-go').onclick = async function () {
+    if (selType === 'GATE_CLOSED' && !photoFile) return toast('「校門未開」須拍攝 1 張現場照片作為佐證', true);
+    $('inc-go').disabled = true; $('inc-go').textContent = '傳送中…';
+    try {
+      var photo = '';
+      if (photoFile) {
+        var lbl = types.filter(function (t) { return t[0] === selType; })[0][1];
+        photo = await snap(photoFile, function () { return wmLabel('異常通報：' + lbl); });
+      }
+      await call('reportIncident', {
+        clientId: uuid(), type: selType, scope: selScope,
+        schoolCode: D.code, route: sc.route || D.route || '', car: D.car,
+        photo: photo, note: $('inc-note').value.trim(),
+        lat: D.pos ? D.pos.lat : '', lng: D.pos ? D.pos.lng : ''
+      });
+      closeModal(); toast('🚨 已送出異常通報並通知內勤');
+    } catch (e) {
+      $('inc-go').disabled = false; $('inc-go').textContent = '🚨 送出異常通報';
+      toast(msg(e), true);
+    }
+  };
+}
 
 /* =====================================================================
  * 廠商內勤
@@ -579,11 +724,76 @@ function loadAudit() {
 }
 function viewStatus() {
   V.date = V.date || todayStr();
-  $('main').innerHTML = '<div class="card"><div class="row"><div><label>日期</label><input type="date" id="vd" value="' + V.date + '"></div><div><label>清運路線</label><select id="vr"><option value="">全部路線</option><option value="第一路線">第一路線(屯)</option><option value="第二路線">第二路線(山)</option><option value="第三路線">第三路線(南)</option><option value="第四路線">第四路線(海)</option></select></div><button class="btn p" id="vgo">查詢</button></div></div><div id="vl"></div>';
+  $('main').innerHTML = '<div class="card"><div class="row"><div><label>日期</label><input type="date" id="vd" value="' + V.date + '"></div><div><label>清運路線</label><select id="vr"><option value="">全部路線</option><option value="第一路線">第一路線(屯)</option><option value="第二路線">第二路線(山)</option><option value="第三路線">第三路線(南)</option><option value="第四路線">第四路線(海)</option></select></div><button class="btn p" id="vgo">查詢</button></div></div><div id="v-inc"></div><div id="v-loads"></div><div id="vl"></div>';
   var run = function () {
     V.date = $('vd').value;
     var rt = $('vr').value;
-    call('schoolStatus', { date: V.date }).then(function (rows) {
+    var isToday = (V.date === todayStr());
+    var reqs = [call('schoolStatus', { date: V.date }), call('listIncidents', { date: V.date })];
+    if (isToday) reqs.push(call('allVehicleLoads', { date: V.date }));
+    Promise.all(reqs).then(function (res) {
+      var rows = res[0] || [], incs = res[1] || [], loads = res[2] || [];
+      // 1. 異常通報警示
+      var openIncs = incs.filter(function (x) { return x.status !== 'RESOLVED'; });
+      if (incs.length) {
+        $('v-inc').innerHTML = '<div class="card" style="border-color:' + (openIncs.length ? 'var(--r)' : 'var(--bd)') + '">' +
+          '<h3>🚨 當日異常通報（未結案 ' + openIncs.length + ' / 共 ' + incs.length + ' 筆）</h3>' +
+          incs.map(function (x, idx) {
+            var stPill = x.status === 'RESOLVED' ? '<span class="pill pg">已排除</span>' : (x.status === 'DISPATCHED' ? '<span class="pill pw">備援調度中</span>' : '<span class="pill pr">未處理</span>');
+            return '<div class="audit' + (x.status !== 'RESOLVED' ? ' warn' : '') + '" style="grid-template-columns:1fr auto">' +
+              '<div><b>' + h(x.time) + '｜' + h(x.label) + '</b> ' + stPill +
+              '<div style="font-size:13px;margin-top:3px">車號 <b>' + h(x.car || '—') + '</b>（' + h(x.driverName) + '）｜' + (x.scope === 'SCHOOL' ? '學校：<b>' + h(x.schoolShort) + '</b>' : '整車／路線：<b>' + h(x.route || '未指定') + '</b>') + (x.distM !== '' ? '｜GPS 距校 ' + h(x.distM) + 'm' : '') + '</div>' +
+              (x.note ? '<div style="font-size:12px;color:var(--mu);margin-top:2px">司機說明：' + h(x.note) + '</div>' : '') +
+              ((x.backupCar || x.resolveNote) ? '<div style="font-size:12px;color:var(--g);margin-top:2px">內勤處置：' + (x.backupCar ? '備援車 <b>' + h(x.backupCar) + '</b>　' : '') + h(x.resolveNote) + '</div>' : '') +
+              '</div><div style="display:flex;gap:6px;flex-wrap:wrap">' +
+              (x.hasPhoto ? '<button class="btn s" data-iph="' + h(x.id) + '">📷 現場照</button>' : '') +
+              (!S.user.impersonating ? '<button class="btn s a" data-ires="' + idx + '">🛠️ 更新處置</button>' : '') +
+              '</div></div>';
+          }).join('') + '</div>';
+        $('v-inc').querySelectorAll('button[data-iph]').forEach(function (b) {
+          b.onclick = function () {
+            var m = modal('<div style="display:flex;justify-content:space-between"><b>異常現場佐證照片</b><button class="btn s" onclick="closeModal()">關閉</button></div><div id="iph-box" style="margin-top:10px;text-align:center">載入照片中…</div>');
+            call('getIncidentPhoto', { id: b.dataset.iph }).then(function (u) {
+              var bx = m.querySelector('#iph-box'); if (bx) bx.innerHTML = '<img src="' + u + '" style="max-width:100%;border-radius:8px">';
+            }, function (e) { toast(msg(e), true); });
+          };
+        });
+        $('v-inc').querySelectorAll('button[data-ires]').forEach(function (b) {
+          b.onclick = function () {
+            var x = incs[Number(b.dataset.ires)];
+            var vehOpts = (S.boot.vehicles || []).map(function (v) { return '<option value="' + h(v) + '"' + (v === x.backupCar ? ' selected' : '') + '>' + h(v) + '</option>'; }).join('');
+            modal('<div style="display:flex;justify-content:space-between"><b>🛠️ 更新異常處置進度</b><button class="btn s" onclick="closeModal()">關閉</button></div>' +
+              '<div style="font-size:13px;margin:8px 0"><b>' + h(x.label) + '</b>（' + h(x.car) + ' / ' + h(x.scope === 'SCHOOL' ? x.schoolShort : x.route) + '）</div>' +
+              '<label>處置狀態</label><select id="ir-st" style="width:100%;margin-bottom:8px"><option value="DISPATCHED"' + (x.status === 'DISPATCHED' ? ' selected' : '') + '>備援調度中（同步顯示於學校路線進度）</option><option value="RESOLVED"' + (x.status === 'RESOLVED' ? ' selected' : '') + '>已排除結案</option><option value="OPEN"' + (x.status === 'OPEN' ? ' selected' : '') + '>未處理</option></select>' +
+              '<label>指派白名單備援車（選填）</label><select id="ir-car" style="width:100%;margin-bottom:8px"><option value="">（無／原車處理）</option>' + vehOpts + '</select>' +
+              '<label>進度說明（學校端可見，如：備援車調度中，預計延後 30 分鐘）</label><input id="ir-note" value="' + h(x.resolveNote || '') + '" style="width:100%;margin-bottom:12px">' +
+              '<div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" onclick="closeModal()">取消</button><button class="btn p" id="ir-save">儲存更新</button></div>');
+            $('ir-save').onclick = function () {
+              call('resolveIncident', { id: x.id, status: $('ir-st').value, backupCar: $('ir-car').value, resolveNote: $('ir-note').value.trim() }).then(function () {
+                closeModal(); toast('已更新處置進度'); run();
+              }, function (e) { toast(msg(e), true); });
+            };
+          };
+        });
+      } else { $('v-inc').innerHTML = ''; }
+
+      // 2. 即時車載卡片（僅查今日時顯示）
+      if (isToday && loads.length) {
+        $('v-loads').innerHTML = '<div class="card"><h3>🚚 今日即時車載桶數與去化進度</h3><div class="grid">' +
+          loads.map(function (ld) {
+            var cls = ld.level === 'FULL' ? 'full' : (ld.level === 'WARN' ? 'warn' : '');
+            var barCls = ld.level === 'FULL' ? 'r' : (ld.level === 'WARN' ? 'w' : '');
+            var badge = ld.level === 'FULL' ? '<span class="pill pr">滿載 ' + ld.pct + '%</span>' : (ld.level === 'WARN' ? '<span class="pill pw">預警 ' + ld.pct + '%</span>' : (ld.currentBuckets ? '<span class="pill pg">清運中</span>' : '<span class="pill pb">空車</span>'));
+            return '<div class="vload ' + cls + '" style="margin:0">' +
+              '<div style="display:flex;justify-content:space-between;align-items:center"><b>' + h(ld.plate) + ' <small style="font-weight:400">' + h(ld.driverName || '') + '</small></b>' + badge + '</div>' +
+              '<div style="font-size:15px;font-weight:800;margin-top:4px">' + ld.currentBuckets + (ld.maxBuckets ? ' / ' + ld.maxBuckets : '') + ' 桶 · ' + ld.currentNet.toFixed(1) + (ld.maxKg ? ' / ' + ld.maxKg : '') + ' kg</div>' +
+              ((ld.maxBuckets || ld.maxKg) ? '<div class="pbar ' + barCls + '" style="height:6px;margin:5px 0"><i style="width:' + Math.min(100, ld.pct) + '%"></i></div>' : '') +
+              '<div style="font-size:11px;color:var(--mu);margin-top:3px">' + (ld.lastRec ? '最後回報：' + h(ld.lastRec.time) + ' @ ' + h(ld.lastRec.school) : '今日尚無回報') + '｜已卸載 ' + ld.todayUnloadCount + ' 趟（' + ld.todayUnloadBuckets + ' 桶）</div>' +
+              '</div>';
+          }).join('') + '</div></div>';
+      } else { $('v-loads').innerHTML = ''; }
+
+      // 3. 各校出勤表
       if (rt) rows = rows.filter(function (r) { return r.route === rt; });
       rows.sort(function (a, b) { return (a.route + a.routeCode).localeCompare(b.route + b.routeCode, 'zh-Hant'); });
       var c = { DONE: 0, ZERO: 0, PENDING: 0 }; rows.forEach(function (r) { c[r.state]++; });
@@ -650,31 +860,34 @@ function vmRenderVehicles() {
     S.boot.vehicles = activeVehs.map(function (v) { return v.plate; });
     var drvName = {}; drvs.forEach(function (d) { drvName[d.account] = d.name; });
     $('vm-body').innerHTML = '<div class="card"><h3>新增／編輯車輛</h3><div class="row">' +
-      '<div><label>車牌號碼</label><input id="vm-plate" placeholder="例：KEG-1234" style="width:130px"></div>' +
+      '<div><label>車牌號碼</label><input id="vm-plate" placeholder="例：KEG-1234" style="width:125px"></div>' +
       '<div><label>指派司機</label><select id="vm-drv"><option value="">（未指定）</option>' + drvs.map(function (d) { return '<option value="' + h(d.account) + '">' + h(d.account) + ' ' + h(d.name) + '</option>'; }).join('') + '</select></div>' +
-      '<div style="flex:1;min-width:160px"><label>備註</label><input id="vm-note" placeholder="例：第一路線（屯區）" style="width:100%"></div>' +
+      '<div><label>載桶上限</label><input id="vm-maxb" type="number" min="0" placeholder="例：16" style="width:80px"></div>' +
+      '<div><label>載重上限 kg</label><input id="vm-maxk" type="number" min="0" placeholder="例：2400" style="width:92px"></div>' +
+      '<div style="flex:1;min-width:140px"><label>備註</label><input id="vm-note" placeholder="例：第一路線（屯區）" style="width:100%"></div>' +
       '<div style="padding-bottom:6px"><label style="display:flex;align-items:center;gap:5px;margin:0;cursor:pointer"><input type="checkbox" id="vm-act" checked> 啟用</label></div>' +
       '<button class="btn p" id="vm-save">💾 儲存車輛</button><button class="btn" id="vm-rst">清除</button></div></div>' +
-      '<div class="card"><h3>車輛清單（共 ' + vehs.length + ' 輛）</h3><div style="overflow:auto"><table class="t"><tr><th>車牌</th><th>指派司機</th><th>備註</th><th>狀態</th><th>操作</th></tr>' +
+      '<div class="card"><h3>車輛清單（共 ' + vehs.length + ' 輛）</h3><div style="overflow:auto"><table class="t"><tr><th>車牌</th><th>指派司機</th><th>載運上限</th><th>備註</th><th>狀態</th><th>操作</th></tr>' +
       (vehs.map(function (v, idx) {
         var on = vmIsActive(v.active);
-        return '<tr><td><b>' + h(v.plate) + '</b></td><td>' + (v.driver ? h(v.driver) + (drvName[v.driver] ? ' ' + h(drvName[v.driver]) : '') : '<span style="color:var(--mu)">未指定</span>') + '</td><td>' + h(v.note || '') + '</td><td>' +
+        var capTxt = (v.maxBuckets || v.maxKg) ? ((v.maxBuckets ? v.maxBuckets + ' 桶' : '') + (v.maxBuckets && v.maxKg ? ' / ' : '') + (v.maxKg ? v.maxKg + ' kg' : '')) : '<span style="color:var(--mu)">未設</span>';
+        return '<tr><td><b>' + h(v.plate) + '</b></td><td>' + (v.driver ? h(v.driver) + (drvName[v.driver] ? ' ' + h(drvName[v.driver]) : '') : '<span style="color:var(--mu)">未指定</span>') + '</td><td>' + capTxt + '</td><td>' + h(v.note || '') + '</td><td>' +
           (on ? '<span class="pill pg">啟用</span>' : '<span class="pill pr">停用</span>') + '</td><td style="white-space:nowrap">' +
           '<button class="btn s" data-ve="' + idx + '">✏️ 編輯</button> ' +
           '<button class="btn s ' + (on ? 'd' : 'p') + '" data-vt="' + idx + '">' + (on ? '停用' : '啟用') + '</button></td></tr>';
-      }).join('') || '<tr><td colspan="5" style="color:var(--mu)">尚無車輛資料</td></tr>') + '</table></div></div>';
-    $('vm-rst').onclick = function () { $('vm-plate').value = ''; $('vm-drv').value = ''; $('vm-note').value = ''; $('vm-act').checked = true; };
+      }).join('') || '<tr><td colspan="6" style="color:var(--mu)">尚無車輛資料</td></tr>') + '</table></div></div>';
+    $('vm-rst').onclick = function () { $('vm-plate').value = ''; $('vm-drv').value = ''; $('vm-maxb').value = ''; $('vm-maxk').value = ''; $('vm-note').value = ''; $('vm-act').checked = true; };
     $('vm-save').onclick = function () {
       var plate = $('vm-plate').value.trim().toUpperCase();
       if (!plate) return toast('請輸入車牌號碼', true);
-      call('saveVehicle', { plate: plate, driver: $('vm-drv').value, note: $('vm-note').value.trim(), active: $('vm-act').checked }).then(function () {
+      call('saveVehicle', { plate: plate, driver: $('vm-drv').value, maxBuckets: $('vm-maxb').value, maxKg: $('vm-maxk').value, note: $('vm-note').value.trim(), active: $('vm-act').checked }).then(function () {
         toast('車輛已儲存'); vmRenderVehicles();
       }, function (e) { toast(msg(e), true); });
     };
     $('vm-body').querySelectorAll('button[data-ve]').forEach(function (b) {
       b.onclick = function () {
         var v = vehs[Number(b.dataset.ve)];
-        $('vm-plate').value = v.plate || ''; $('vm-drv').value = v.driver || ''; $('vm-note').value = v.note || ''; $('vm-act').checked = vmIsActive(v.active);
+        $('vm-plate').value = v.plate || ''; $('vm-drv').value = v.driver || ''; $('vm-maxb').value = v.maxBuckets || ''; $('vm-maxk').value = v.maxKg || ''; $('vm-note').value = v.note || ''; $('vm-act').checked = vmIsActive(v.active);
         $('vm-plate').focus();
       };
     });
@@ -682,7 +895,7 @@ function vmRenderVehicles() {
       b.onclick = function () {
         var v = vehs[Number(b.dataset.vt)], next = !vmIsActive(v.active);
         if (!confirm('確定' + (next ? '啟用' : '停用') + '車輛 ' + v.plate + '？')) return;
-        call('saveVehicle', { plate: v.plate, driver: v.driver || '', note: v.note || '', active: next }).then(function () {
+        call('saveVehicle', { plate: v.plate, driver: v.driver || '', maxBuckets: v.maxBuckets || '', maxKg: v.maxKg || '', note: v.note || '', active: next }).then(function () {
           toast('已' + (next ? '啟用' : '停用')); vmRenderVehicles();
         }, function (e) { toast(msg(e), true); });
       };
@@ -928,45 +1141,51 @@ function viewRouteProgress() {
     if (self) {
       if (self.state === 'DONE') selfMsg = '✅ 本校（' + h(self.short) + '，站序 ' + h(self.routeCode || '—') + '）已於 <b>' + h(self.time) + '</b> 完成清運';
       else if (self.state === 'ZERO') selfMsg = '🟦 本校（' + h(self.short) + '，站序 ' + h(self.routeCode || '—') + '）已於 <b>' + h(self.time) + '</b> 登錄停餐 0kg';
+      else if (self.state === 'INCIDENT') selfMsg = '⚠️ 本校（' + h(self.short) + '，站序 ' + h(self.routeCode || '—') + '）於 <b>' + h(self.time) + '</b> 通報【' + h(self.incidentLabel || '異常狀況') + '】' + (self.incidentNote ? '｜' + h(self.incidentNote) : '，請聯繫廠商確認補收時間');
       else {
         var aheadPend = 0;
-        for (var i = 0; i < selfIdx; i++) if (r.schools[i].state === 'PENDING') aheadPend++;
+        for (var i = 0; i < selfIdx; i++) if (r.schools[i].state === 'PENDING' || r.schools[i].state === 'INCIDENT') aheadPend++;
         selfMsg = '⏳ 本校（' + h(self.short) + '，站序 ' + h(self.routeCode || '—') + '）第 <b>' + (selfIdx + 1) + '</b> 站・待清運（前方尚有 ' + aheadPend + ' 校待清運）';
       }
     }
     var vehHtml = (r.vehicles && r.vehicles.length)
       ? r.vehicles.map(function (v) { return '<span class="pill pb">🚚 ' + h(v.car || '未填車號') + '（司機：' + h(v.driverName || v.driver) + '）</span>'; }).join(' ')
       : '<span class="pill" style="background:#f1f5f9;color:#475569">今日尚無車輛回報</span>';
-    var statePill = function (st) {
-      if (st === 'DONE') return '<span class="pill pg">已收運</span>';
-      if (st === 'ZERO') return '<span class="pill pb">停餐 0kg</span>';
+    var routeIncHtml = (r.routeIncidents && r.routeIncidents.length) ? r.routeIncidents.map(function (inc) {
+      var stTxt = inc.status === 'DISPATCHED' ? ('備援調度中' + (inc.backupCar ? '（備援車 ' + h(inc.backupCar) + '）' : '')) : '廠商調度處理中';
+      return '<div class="banner bad" style="margin:8px 0 0;padding:8px 12px;font-size:13px">⚠️ 本路線車輛（' + h(inc.car || '—') + '）' + h(inc.time) + ' 通報【' + h(inc.label) + '】｜' + stTxt + (inc.resolveNote ? '：' + h(inc.resolveNote) : '') + '</div>';
+    }).join('') : '';
+    var statePill = function (s) {
+      if (s.state === 'DONE') return '<span class="pill pg">已收運</span>';
+      if (s.state === 'ZERO') return '<span class="pill pb">停餐 0kg</span>';
+      if (s.state === 'INCIDENT') return '<span class="pill pw">⚠️ ' + h(s.incidentLabel || '異常') + '</span>';
       return '<span class="pill" style="background:#f1f5f9;color:#64748b">待清運</span>';
     };
     $('main').innerHTML = '<div class="card">' +
       '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px">' +
       '<div><b style="font-size:16px">🚚 ' + h(r.route) + ' 今日清運進度</b> <span style="font-size:12px;color:var(--mu)">（' + roc(r.date) + '｜更新 ' + h(r.updatedAt) + '）</span></div>' +
       '<div><button class="btn s p" id="rt-ref">🔄 重新整理</button></div></div>' +
-      '<div style="margin-top:8px">' + vehHtml + '</div>' +
+      '<div style="margin-top:8px">' + vehHtml + '</div>' + routeIncHtml +
       '<div style="margin-top:10px;display:flex;flex-wrap:wrap;align-items:center;gap:8px">' +
       '<b>總進度：' + finished + ' / ' + sum.total + ' 校（' + pct + '%）</b>' +
       '<span class="pill pg">已收運 ' + sum.done + '</span><span class="pill pb">停餐 ' + sum.zero + '</span><span class="pill" style="background:#f1f5f9;color:#475569">待清運 ' + sum.pending + '</span></div>' +
       '<div class="pbar"><i style="width:' + pct + '%"></i></div>' +
-      (selfMsg ? '<div class="banner ' + (self && self.state === 'PENDING' ? 'dr' : 'ok') + '" style="margin:8px 0 0;padding:8px 12px;font-size:13px">' + selfMsg + '</div>' : '') +
+      (selfMsg ? '<div class="banner ' + (self && (self.state === 'PENDING' || self.state === 'INCIDENT') ? 'dr' : 'ok') + '" style="margin:8px 0 0;padding:8px 12px;font-size:13px">' + selfMsg + '</div>' : '') +
       '</div>' +
       '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><h3 style="margin:0">同路線學校清單（共 ' + r.schools.length + ' 校）</h3>' +
       (self ? '<button class="btn s rt-cards" id="rt-loc">🎯 捲動至本校</button>' : '') + '</div>' +
       '<div class="rt-tbl" style="overflow:auto"><table class="t"><tr><th>站序</th><th>學校</th><th>去化情形</th><th>完成時間</th></tr>' +
       (r.schools.map(function (s) {
-        return '<tr class="' + (s.isSelf ? 'rt-self' : '') + '"><td><b>' + h(s.routeCode || '—') + '</b></td><td>' + h(s.short) + (s.isSelf ? ' <span class="pill pg">📍 本校</span>' : '') + '</td><td>' + statePill(s.state) + '</td><td>' + (s.time ? '<b>' + h(s.time) + '</b>' : '—') + '</td></tr>';
+        return '<tr class="' + (s.isSelf ? 'rt-self' : '') + '"><td><b>' + h(s.routeCode || '—') + '</b></td><td>' + h(s.short) + (s.isSelf ? ' <span class="pill pg">📍 本校</span>' : '') + '</td><td>' + statePill(s) + '</td><td>' + (s.time ? '<b>' + h(s.time) + '</b>' : '—') + '</td></tr>';
       }).join('') || '<tr><td colspan="4" style="color:var(--mu)">無學校資料</td></tr>') + '</table></div>' +
       '<div class="rt-cards">' +
       (r.schools.map(function (s) {
-        var dotCls = s.state === 'DONE' ? 'done' : (s.state === 'ZERO' ? 'zero' : 'pend');
-        var dotTxt = s.state === 'DONE' ? '✓' : (s.state === 'ZERO' ? '○' : '·');
+        var dotCls = s.state === 'DONE' ? 'done' : (s.state === 'ZERO' ? 'zero' : (s.state === 'INCIDENT' ? 'warn' : 'pend'));
+        var dotTxt = s.state === 'DONE' ? '✓' : (s.state === 'ZERO' ? '○' : (s.state === 'INCIDENT' ? '!' : '·'));
         return '<div class="rt-item ' + (s.isSelf ? 'self' : '') + '" ' + (s.isSelf ? 'id="rt-self-card"' : '') + '>' +
           '<div class="rt-dot ' + dotCls + '">' + dotTxt + '</div>' +
           '<div style="flex:1"><div><b>' + h(s.routeCode || '—') + '</b> ' + h(s.short) + (s.isSelf ? ' <span class="pill pg">📍 本校</span>' : '') + '</div>' +
-          '<div style="margin-top:4px;font-size:12px">' + statePill(s.state) + ' <span style="margin-left:6px;color:var(--tx)">' + (s.time ? '完成時間 <b>' + h(s.time) + '</b>' : '尚未清運') + '</span></div></div></div>';
+          '<div style="margin-top:4px;font-size:12px">' + statePill(s) + ' <span style="margin-left:6px;color:var(--tx)">' + (s.time ? (s.state === 'INCIDENT' ? '通報時間 ' : '完成時間 ') + '<b>' + h(s.time) + '</b>' : '尚未清運') + '</span></div></div></div>';
       }).join('') || '<div style="color:var(--mu)">無學校資料</div>') + '</div></div>';
     $('rt-ref').onclick = viewRouteProgress;
     if ($('rt-loc')) $('rt-loc').onclick = function () { var el = $('rt-self-card'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
