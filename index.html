@@ -287,7 +287,7 @@ function shell() {
     '<div class="nav" id="nav"></div><div class="wrap" id="main"></div>';
   if (S.clkTimer) clearInterval(S.clkTimer);
   S.clkTimer = setInterval(function () { var p = tp(srvNow()); if ($('clk')) $('clk').textContent = roc(p.year + '-' + p.month + '-' + p.day) + ' ' + p.hour + ':' + p.minute + ':' + p.second; }, 1000);
-  var tabs = { DRIVER: [['drv', '📷 過磅拍照']], VENDOR_ADMIN: [['v1', '🔍 每日審單'], ['v2', '🏫 出勤狀態'], ['v3', '🔒 月結鎖帳與列印'], ['v4', '🚚 車輛/路線/司機']], SCHOOL_VIEWER: [['s1', '📅 每日清運檢視'], ['s2', '🚚 今日路線進度']], GOV_ADMIN: [['g1', '📊 全區總覽'], ['g2', '🔓 月結解鎖'], ['g3', '👤 帳號管理'], ['g4', '📜 稽核紀錄']] }[u.role];
+  var tabs = { DRIVER: [['drv', '📷 過磅拍照']], VENDOR_ADMIN: [['v1', '🔍 每日審單'], ['v2', '🏫 出勤狀態'], ['v3', '🔒 月結鎖帳與列印'], ['v4', '🚚 車輛/路線/司機']], SCHOOL_VIEWER: [['s1', '📅 每日清運檢視'], ['s2', '🚚 今日路線進度']], GOV_ADMIN: [['g1', '📊 全區總覽'], ['g2', '🔓 月結解鎖'], ['g3', '👤 帳號管理'], ['g5', '🏫 學校管理'], ['g4', '📜 稽核紀錄']] }[u.role];
   $('nav').innerHTML = tabs.map(function (t) { return '<button data-t="' + t[0] + '">' + t[1] + '</button>'; }).join('');
   if (tabs.length <= 1) $('nav').style.display = 'none';
   $('nav').querySelectorAll('button').forEach(function (b) { b.onclick = function () { go(b.dataset.t); }; });
@@ -296,7 +296,7 @@ function shell() {
 function go(t) {
   if (t !== 'drv') stopCam();
   document.querySelectorAll('#nav button').forEach(function (b) { b.classList.toggle('on', b.dataset.t === t); });
-  ({ drv: viewDriver, v1: viewAudit, v2: viewStatus, v3: viewMonth, v4: viewVendorManage, s1: viewSchool, s2: viewRouteProgress, g1: viewStatus, g2: viewUnlock, g3: viewAccounts, g4: viewAuditLog })[t]();
+  ({ drv: viewDriver, v1: viewAudit, v2: viewStatus, v3: viewMonth, v4: viewVendorManage, s1: viewSchool, s2: viewRouteProgress, g1: viewStatus, g2: viewUnlock, g3: viewAccounts, g5: viewSchools, g4: viewAuditLog })[t]();
 }
 
 /* =====================================================================
@@ -1305,6 +1305,120 @@ function viewAuditLog() {
     $('main').innerHTML = '<div class="card"><h3>最近 150 筆操作稽核紀錄</h3><div style="overflow:auto"><table class="t"><tr><th>時間</th><th>操作者</th><th>動作</th><th>對象</th><th>內容</th></tr>' +
       rows.map(function (r) { return '<tr><td>' + h(r.ts) + '</td><td>' + h(r.actor) + '</td><td>' + h(r.action) + '</td><td>' + h(r.target) + '</td><td>' + h(r.detail) + '</td></tr>'; }).join('') + '</table></div></div>';
   }, function (e) { toast(msg(e), true); });
+}
+function viewSchools() {
+  $('main').innerHTML = '<div class="card">載入學校名冊中…</div>';
+  call('listSchools').then(function (rows) {
+    var syncBoot = function (list) {
+      S.boot.schools = list.filter(function (s) { return s.active === 'TRUE' && s.schoolCode; }).map(function (s) {
+        return { schoolCode: s.schoolCode, zone: s.zone, item: s.item, name: s.name, short: s.short, lat: s.lat === '' ? null : Number(s.lat), lng: s.lng === '' ? null : Number(s.lng), route: s.route || '', routeCode: s.routeCode || '' };
+      });
+    };
+    syncBoot(rows);
+    var editOrig = '';
+    var render = function () {
+      var q = ($('sc-q') ? $('sc-q').value : '').trim().toUpperCase();
+      var list = rows.filter(function (s) {
+        return !q || s.schoolCode.indexOf(q) >= 0 || s.name.toUpperCase().indexOf(q) >= 0 || s.short.toUpperCase().indexOf(q) >= 0 || s.zone.indexOf(q) >= 0 || (s.route || '').toUpperCase().indexOf(q) >= 0 || (s.routeCode || '').toUpperCase().indexOf(q) >= 0;
+      });
+      var activeCnt = rows.filter(function (s) { return s.active === 'TRUE'; }).length;
+      if ($('sc-cnt')) $('sc-cnt').textContent = '啟用 ' + activeCnt + ' 校 / 共 ' + rows.length + ' 校';
+      $('sc-tbl').innerHTML = '<table class="t"><tr><th>代號</th><th>分區</th><th>學校名稱</th><th>路線／站序</th><th>座標</th><th>狀態</th><th>操作</th></tr>' +
+        (list.map(function (s) {
+          var on = s.active === 'TRUE';
+          return '<tr><td><b>' + h(s.schoolCode) + '</b></td><td>' + h(s.zone) + '（項次' + h(s.item) + '）</td><td><b>' + h(s.short) + '</b> <small style="color:var(--mu)">' + h(s.name) + '</small></td><td>' + (s.route ? h(s.route) + ' <b>' + h(s.routeCode) + '</b>' : '<span style="color:var(--mu)">未排定</span>') + '</td><td style="font-size:11px;color:var(--mu)">' + (s.lat && s.lng ? h(s.lat) + ', ' + h(s.lng) : '未填') + '</td><td>' +
+            (on ? '<span class="pill pg">啟用</span>' : '<span class="pill pr">停用</span>') + '</td><td style="white-space:nowrap">' +
+            '<button class="btn s" data-se="' + h(s.schoolCode) + '">✏️ 編輯</button> ' +
+            '<button class="btn s ' + (on ? 'd' : 'p') + '" data-st="' + h(s.schoolCode) + '">' + (on ? '停用' : '啟用') + '</button></td></tr>';
+        }).join('') || '<tr><td colspan="7" style="color:var(--mu)">無符合學校</td></tr>') + '</table>';
+      $('sc-tbl').querySelectorAll('button[data-se]').forEach(function (b) {
+        b.onclick = function () {
+          var s = rows.filter(function (x) { return x.schoolCode === b.dataset.se; })[0]; if (!s) return;
+          editOrig = s.schoolCode;
+          $('sc-code').value = s.schoolCode; $('sc-zone').value = s.zone || 'A2';
+          $('sc-name').value = s.name; $('sc-short').value = s.short;
+          $('sc-lat').value = s.lat; $('sc-lng').value = s.lng;
+          $('sc-route').value = s.route; $('sc-rcode').value = s.routeCode;
+          $('sc-note').value = s.note; $('sc-act').checked = s.active === 'TRUE';
+          $('sc-mode').textContent = '編輯中：' + s.schoolCode + ' ' + s.short;
+          $('sc-code').focus();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        };
+      });
+      $('sc-tbl').querySelectorAll('button[data-st]').forEach(function (b) {
+        b.onclick = function () {
+          var s = rows.filter(function (x) { return x.schoolCode === b.dataset.st; })[0]; if (!s) return;
+          var next = s.active !== 'TRUE';
+          if (!confirm('確定' + (next ? '啟用' : '停用') + '學校 ' + s.schoolCode + ' ' + s.short + '？')) return;
+          call('saveSchool', {
+            origCode: s.schoolCode, schoolCode: s.schoolCode, zone: s.zone, name: s.name, short: s.short,
+            lat: s.lat, lng: s.lng, route: s.route, routeCode: s.routeCode, note: s.note, active: next, autoAccount: false
+          }).then(function (r) { rows = r.schools; syncBoot(rows); toast('已' + (next ? '啟用' : '停用')); render(); }, function (e) { toast(msg(e), true); });
+        };
+      });
+    };
+    $('main').innerHTML = '<div class="card"><div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">' +
+      '<h3 style="margin:0">🏫 新增／編輯學校 <small id="sc-mode" style="color:var(--b);font-weight:700"></small></h3>' +
+      '<button class="btn a s" id="sc-sync">🔄 同步程式碼預設名冊與路線</button></div>' +
+      '<div class="row">' +
+      '<div><label>6 碼學校代號 *</label><input id="sc-code" placeholder="例：193407" style="width:110px"></div>' +
+      '<div><label>分區 *</label><select id="sc-zone"><option value="A2">A2 山線(項次5)</option><option value="B2">B2 海線(項次6)</option><option value="C2">C2 屯區(項次7)</option><option value="D2">D2 城中(項次8)</option></select></div>' +
+      '<div><label>行政區＋校名 *</label><input id="sc-name" placeholder="例：南區臺中高工" style="width:150px"></div>' +
+      '<div><label>校名簡稱 *</label><input id="sc-short" placeholder="例：臺中高工" style="width:115px"></div>' +
+      '<div><label>清運路線</label><select id="sc-route"><option value="">（未指定）</option><option value="第一路線">第一路線</option><option value="第二路線">第二路線</option><option value="第三路線">第三路線</option><option value="第四路線">第四路線</option></select></div>' +
+      '<div><label>站序代碼</label><input id="sc-rcode" placeholder="例：南018" style="width:85px"></div>' +
+      '<div><label>緯度 lat</label><input id="sc-lat" placeholder="24.1133" style="width:95px"></div>' +
+      '<div><label>經度 lng</label><input id="sc-lng" placeholder="120.6615" style="width:100px"></div>' +
+      '<div style="flex:1;min-width:130px"><label>備註</label><input id="sc-note" style="width:100%"></div>' +
+      '</div><div class="row" style="margin-top:10px;align-items:center">' +
+      '<label style="display:flex;align-items:center;gap:5px;margin:0;cursor:pointer"><input type="checkbox" id="sc-act" checked> 啟用</label>' +
+      '<label style="display:flex;align-items:center;gap:5px;margin:0;cursor:pointer"><input type="checkbox" id="sc-auto" checked> 若無帳號則自動建立唯讀帳號並顯示初始密碼</label>' +
+      '<button class="btn p" id="sc-save">💾 儲存學校</button><button class="btn" id="sc-rst">清除重填</button></div></div>' +
+      '<div class="card"><div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">' +
+      '<h3 style="margin:0">學校清單（<span id="sc-cnt"></span>）</h3>' +
+      '<input id="sc-q" placeholder="搜尋代號、校名、分區或路線…" style="width:240px"></div>' +
+      '<div id="sc-tbl" style="overflow:auto"></div></div>';
+    var clearForm = function () {
+      editOrig = ''; $('sc-mode').textContent = '';
+      $('sc-code').value = ''; $('sc-zone').value = 'A2'; $('sc-name').value = ''; $('sc-short').value = '';
+      $('sc-route').value = ''; $('sc-rcode').value = ''; $('sc-lat').value = ''; $('sc-lng').value = '';
+      $('sc-note').value = ''; $('sc-act').checked = true; $('sc-auto').checked = true;
+    };
+    $('sc-rst').onclick = clearForm;
+    $('sc-q').oninput = render;
+    $('sc-save').onclick = function () {
+      $('sc-save').disabled = true;
+      call('saveSchool', {
+        origCode: editOrig, schoolCode: $('sc-code').value, zone: $('sc-zone').value,
+        name: $('sc-name').value, short: $('sc-short').value, route: $('sc-route').value,
+        routeCode: $('sc-rcode').value, lat: $('sc-lat').value, lng: $('sc-lng').value,
+        note: $('sc-note').value, active: $('sc-act').checked, autoAccount: $('sc-auto').checked
+      }).then(function (r) {
+        $('sc-save').disabled = false;
+        rows = r.schools; syncBoot(rows); clearForm(); render();
+        if (r.createdAccount) {
+          var ca = r.createdAccount;
+          modal('<b>✅ 學校已儲存並建立帳號：' + h(ca.account) + '（' + h(ca.name) + '）</b><div style="font-size:13px;color:var(--mu);margin-top:6px">初始密碼（僅顯示一次，請立即抄錄並安全交付校方）：</div><div style="font-size:26px;font-weight:900;margin:14px 0;letter-spacing:2px">' + h(ca.initialPassword) + '</div><button class="btn p" onclick="closeModal()">已抄錄，關閉</button>');
+        } else {
+          toast('✅ 學校資料已儲存');
+        }
+      }, function (e) { $('sc-save').disabled = false; toast(msg(e), true); });
+    };
+    $('sc-sync').onclick = function () {
+      if (!confirm('將依程式碼最新預設名冊補入尚未建檔之學校、將舊「第一～四台車」轉為「第一～四路線」，並為新校建立帳號，確定執行？')) return;
+      $('sc-sync').disabled = true; $('sc-sync').textContent = '同步中…';
+      call('syncSchoolSeed').then(function (r) {
+        $('sc-sync').disabled = false; $('sc-sync').textContent = '🔄 同步程式碼預設名冊與路線';
+        rows = r.schools; syncBoot(rows); render();
+        var pwdHtml = (r.created && r.created.length)
+          ? '<div style="margin-top:10px"><b>新建立學校帳號初始密碼（請立即抄錄交付）：</b><table class="t" style="margin-top:6px"><tr><th>帳號</th><th>學校</th><th>初始密碼</th></tr>' +
+            r.created.map(function (c) { return '<tr><td><b>' + h(c.account) + '</b></td><td>' + h(c.name) + '</td><td style="font-size:16px;font-weight:900;letter-spacing:1px">' + h(c.initialPassword) + '</td></tr>'; }).join('') + '</table></div>'
+          : '<div style="margin-top:8px;color:var(--mu)">無須新建帳號（所有啟用學校均已有帳號）。</div>';
+        modal('<b>✅ 名冊與路線同步完成</b><div class="banner ok" style="margin:10px 0">補入新學校：<b>' + r.added + '</b> 所｜路線名稱轉換：<b>' + r.renamed + '</b> 筆｜新建帳號：<b>' + (r.created ? r.created.length : 0) + '</b> 組</div>' + pwdHtml + '<div style="margin-top:12px;text-align:right"><button class="btn p" onclick="closeModal()">關閉</button></div>');
+      }, function (e) { $('sc-sync').disabled = false; $('sc-sync').textContent = '🔄 同步程式碼預設名冊與路線'; toast(msg(e), true); });
+    };
+    render();
+  }, function (e) { $('main').innerHTML = '<div class="card"><div class="banner bad">' + h(msg(e)) + '</div></div>'; });
 }
 
 /* =====================================================================
