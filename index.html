@@ -217,7 +217,10 @@ function renderChangePwd() {
   if (isDrv) { $('np').inputMode = 'numeric'; $('np2').inputMode = 'numeric'; }
   $('cp').onclick = function () {
     if ($('np').value !== $('np2').value) return toast('兩次輸入不一致', true);
-    call('changePassword', { newPassword: $('np').value }).then(function () { S.user.mustChange = false; toast('密碼已修改'); afterLogin(); }, function (e) { toast(msg(e), true); });
+    call('changePassword', { newPassword: $('np').value }).then(function (r) {
+      if (r && r.token) { S.token = r.token; (S.user.role === 'DRIVER' ? localStorage : sessionStorage).setItem('tcfw_tk', r.token); }
+      S.user.mustChange = false; toast('密碼已修改'); afterLogin();
+    }, function (e) { toast(msg(e), true); });
   };
 }
 function shell() {
