@@ -52,7 +52,7 @@ table.t{width:100%;border-collapse:collapse;font-size:13px}table.t th,table.t td
 .pad{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .pad button{padding:10px 0;font-size:22px;font-weight:800;border:1px solid #cbd5e1;border-radius:9px;background:#fff;box-shadow:0 1px 0 #cbd5e1}
 .pad button.x{background:#fee2e2;color:#b91c1c;font-size:16px}
-.chips{display:flex;gap:6px}.chips button{flex:1;padding:8px 2px;border:1px solid #cbd5e1;border-radius:8px;background:#f1f5f9;font-weight:700;font-size:14px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chips button{flex:1;min-width:68px;padding:8px 2px;border:1px solid #cbd5e1;border-radius:8px;background:#f1f5f9;font-weight:700;font-size:14px}
 .chips button.on{background:var(--gl);border-color:var(--g);color:var(--g)}
 .shoot{width:100%;padding:14px;font-size:18px;font-weight:900;background:var(--g);color:#fff;border:0;border-radius:12px}
 .shoot:disabled{opacity:.6}
@@ -62,6 +62,7 @@ table.t{width:100%;border-collapse:collapse;font-size:13px}table.t th,table.t td
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:900;display:flex;align-items:center;justify-content:center;padding:14px}
 .modal>div{background:#fff;border-radius:14px;max-width:900px;width:100%;max-height:92vh;overflow:auto;padding:16px}
 .impbar{background:#fef3c7;border-bottom:2px solid #d97706;color:#78350f;padding:7px 14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;font-size:13px;font-weight:800;position:sticky;top:0;z-index:55}
+.impbar.w{background:#fee2e2;border-bottom-color:#b91c1c;color:#7f1d1d}
 .pbar{height:10px;background:#e2e8f0;border-radius:99px;overflow:hidden;margin:8px 0}.pbar>i{display:block;height:100%;background:var(--g);border-radius:99px;transition:width .3s}
 .rt-self{background:var(--gl)!important}.rt-self td:first-child{border-left:4px solid var(--g)}
 .rt-cards{display:none}
@@ -256,7 +257,7 @@ function afterLogin() {
   if (S.user.mustChange) return renderChangePwd();
   call('bootstrap').then(function (b) {
     S.boot = b; S.offset = b.serverNow - Date.now(); setPhotoFetcher();
-    shell();
+    return qLoad().then(function () { shell(); });
   }, function (e) { toast(msg(e), true); renderLogin(); });
 }
 function renderChangePwd() {
@@ -278,7 +279,8 @@ function renderChangePwd() {
 }
 function shell() {
   var u = S.user;
-  var impBar = u.impersonating ? ('<div class="impbar"><span>🎭 模擬模式（嚴格唯讀）｜原身分：' + h(u.realActor) + ' → 目前模擬：【' + h(ROLE_NAME[u.role]) + '】' + h(u.name) + '（' + h(u.account) + '）</span><button class="btn d s" onclick="exitImpersonate()">✕ 結束模擬</button></div>') : '';
+  var impW = !!(u.impersonating && u.impReadOnly === false);
+  var impBar = u.impersonating ? ('<div class="impbar' + (impW ? ' w' : '') + '"><span>🎭 模擬模式（' + (impW ? '可操作｜所有異動將以「機關代操作：' + h(u.realActor) + '」實名留痕' : '嚴格唯讀') + '）｜原身分：' + h(u.realActor) + ' → 目前模擬：【' + h(ROLE_NAME[u.role]) + '】' + h(u.name) + '（' + h(u.account) + '）' + (impW && u.impReason ? '｜事由：' + h(u.impReason) : '') + '</span><button class="btn d s" onclick="exitImpersonate()">✕ 結束模擬</button></div>') : '';
   var rightBtns = '<span id="clk" style="margin-right:12px;font-size:12px"></span>' +
     ((!u.impersonating && u.role === 'GOV_ADMIN') ? '<button class="btn w s" style="margin-right:8px" onclick="openImpersonateModal()">🎭 模擬身份</button>' : '') +
     (u.impersonating ? '' : '<button class="btn s" onclick="logout()">登出</button>');
@@ -304,8 +306,59 @@ function go(t) {
  * ===================================================================== */
 var D = { car: '', route: '', code: '', cap: 200, tare: 11.5, gross: '0', bucketNo: '01', records: [], stream: null, pos: null, busy: false, fileMode: false };
 function stopCam() { if (D.stream) { D.stream.getTracks().forEach(function (t) { t.stop(); }); D.stream = null; } }
-function getQ() { try { return JSON.parse(localStorage.getItem('tcfw_q') || '[]'); } catch (e) { return []; } }
-function setQ(q) { try { localStorage.setItem('tcfw_q', JSON.stringify(q)); } catch (e) { toast('本機暫存空間不足，請盡速連線補傳', true); } }
+var QM = [], QDB = null;   // 離線／背景上傳佇列：記憶體為準，IndexedDB 持久化（無法使用時退回 localStorage）
+function qOpen() {
+  return new Promise(function (ok) {
+    try {
+      var rq = indexedDB.open('tcfw', 1);
+      rq.onupgradeneeded = function () { rq.result.createObjectStore('kv'); };
+      rq.onsuccess = function () { QDB = rq.result; ok(); };
+      rq.onerror = function () { ok(); };
+    } catch (e) { ok(); }
+  });
+}
+function qLoad() {
+  var me = S.user ? S.user.account : '';
+  var legacy = [];
+  try { legacy = JSON.parse(localStorage.getItem('tcfw_q') || '[]'); } catch (e) { legacy = []; }
+  legacy.forEach(function (x) { if (!x._acct) x._acct = me; });
+  return qOpen().then(function () {
+    return new Promise(function (ok) {
+      if (!QDB) { QM = legacy; return ok(); }
+      try {
+        var rq = QDB.transaction('kv').objectStore('kv').get('q');
+        rq.onsuccess = function () {
+          QM = (rq.result || []).concat(legacy);
+          if (legacy.length) { localStorage.removeItem('tcfw_q'); qSave(); }
+          ok();
+        };
+        rq.onerror = function () { QM = legacy; ok(); };
+      } catch (e) { QM = legacy; ok(); }
+    });
+  });
+}
+function qSave() {
+  if (QDB) { try { QDB.transaction('kv', 'readwrite').objectStore('kv').put(QM, 'q'); return; } catch (e) { /* 退回 localStorage */ } }
+  try { localStorage.setItem('tcfw_q', JSON.stringify(QM)); } catch (e) { toast('本機暫存空間不足，請盡速連線補傳', true); }
+}
+function getQ() {
+  if (!S.user || S.user.impersonating) return [];
+  return QM.filter(function (x) { return !x._acct || x._acct === S.user.account; });
+}
+function setQ(q) {
+  var me = S.user ? S.user.account : '';
+  QM = QM.filter(function (x) { return x._acct && x._acct !== me; }).concat(q);
+  qSave();
+}
+function qStrip(x) { var o = {}; Object.keys(x).forEach(function (k) { if (k.charAt(0) !== '_') o[k] = x[k]; }); return o; }
+function removeQItem(cid) { setQ(getQ().filter(function (x) { return x.clientId !== cid; })); }
+function markQErr(cid, m) { setQ(getQ().map(function (x) { if (x.clientId === cid) x._err = m; return x; })); }
+function pendingRecs(code, serverRecs) {
+  var have = {}; (serverRecs || []).forEach(function (r) { if (r.clientId) have[r.clientId] = 1; });
+  return getQ().filter(function (x) { return x.schoolCode === code && !have[x.clientId]; }).map(function (x) {
+    return { id: 'q' + x.clientId, clientId: x.clientId, kind: 'BUCKET', bucketNo: ('0' + x.bucketNo).slice(-2), gross: x.gross, tare: x.tare, net: r1(x.gross - x.tare), time: '', pending: true, failed: !!x._err, err: x._err || '' };
+  });
+}
 function distM(a, b, c, d) {
   var R = 6371000, rad = Math.PI / 180, dl = (c - a) * rad, dg = (d - b) * rad;
   var x = Math.sin(dl / 2) * Math.sin(dl / 2) + Math.cos(a * rad) * Math.cos(c * rad) * Math.sin(dg / 2) * Math.sin(dg / 2);
@@ -321,7 +374,7 @@ function viewDriver() {
   D.route = isImp ? '' : (localStorage.getItem('tcfw_route') || '');
   D.code = D.code || (S.boot.schools[0] && S.boot.schools[0].schoolCode) || '';
   $('main').innerHTML = '<div class="drv" id="drv">' +
-    (isImp ? '<div class="warnbar" style="margin-bottom:8px">🎭 模擬檢視模式（唯讀）：僅供畫面測試，不可上傳過磅或登錄停餐</div>' : '') +
+    (isImp ? (S.user.impReadOnly === false ? '<div class="warnbar" style="margin-bottom:8px;background:#fee2e2;border-color:#b91c1c;color:#7f1d1d">🎭 機關代操作模式：本次過磅／停餐將以機關實名留痕，照片浮水印標註「機關代操作」，且不使用本機離線暫存</div>' : '<div class="warnbar" style="margin-bottom:8px">🎭 模擬檢視模式（唯讀）：僅供畫面測試，不可上傳過磅或登錄停餐</div>') : '') +
     '<div class="drv-bar" id="drv-bar"><span id="drv-bar-l">📍 載入中…</span><span class="sub"><span id="drv-bar-r"></span> ▾ 切換</span></div>' +
     '<div id="vload-box"></div>' +
     '<div id="drv-cfg" class="card" style="display:none;padding:10px;margin-bottom:8px"><div class="row"><div style="flex:1"><label>今日執勤車號（白名單）</label><select id="car" style="width:100%">' + veh.map(function (v) { return '<option' + (v === D.car ? ' selected' : '') + '>' + h(v) + '</option>'; }).join('') + '</select></div></div>' +
@@ -360,6 +413,11 @@ function viewDriver() {
   };
   renderChips(); renderRouteChips(); renderSchoolOpts(); renderDrvBar(); startGps(); loadSchoolToday(); loadVehicleLoad(); renderCalc(); if (!isImp) flushQueue();
   window.addEventListener('online', flushQueue);
+  if (!window._tcfwVis) {
+    window._tcfwVis = 1;
+    document.addEventListener('visibilitychange', function () { if (!document.hidden && S.user && S.user.role === 'DRIVER' && $('vload-box')) loadVehicleLoad(); });
+    window.addEventListener('beforeunload', function (e) { if (S.user && S.user.role === 'DRIVER' && getQ().length) { e.preventDefault(); e.returnValue = ''; } });
+  }
 }
 function renderDrvBar() {
   var sc = S.boot.schools.filter(function (s) { return s.schoolCode === D.code; })[0];
@@ -378,16 +436,31 @@ function renderRouteChips() {
   }).join('');
   $('rchips').querySelectorAll('button').forEach(function (b) {
     b.onclick = function () {
-      D.route = b.dataset.r; localStorage.setItem('tcfw_route', D.route);
+      D.route = b.dataset.r; if (!(S.user && S.user.impersonating)) localStorage.setItem('tcfw_route', D.route);
       renderRouteChips(); renderSchoolOpts(true); renderDrvBar();
     };
   });
 }
+function driverSpecs() {
+  var s = S.boot && S.boot.bucketSpecs;
+  return (s && s.length) ? s : [{ cap: 200, label: '200L', tare: 11.5 }, { cap: 120, label: '120L', tare: 7.2 }, { cap: 60, label: '60L', tare: 4.5 }];
+}
 function renderChips() {
-  var opts = [[200, 11.5], [120, 7.2], [60, 4.5]];
-  $('chips').innerHTML = opts.map(function (o) { return '<button data-c="' + o[0] + '" data-t="' + o[1] + '" class="' + (D.cap === o[0] ? 'on' : '') + '">' + o[0] + 'L<br>' + o[1] + 'kg</button>'; }).join('');
+  var specs = driverSpecs();
+  if (!specs.some(function (s) { return s.cap === D.cap; })) { D.cap = specs[0].cap; D.tare = specs[0].tare; }
+  $('chips').innerHTML = specs.map(function (s) { return '<button data-c="' + s.cap + '" data-t="' + s.tare + '" class="' + (D.cap === s.cap ? 'on' : '') + '">' + h(s.label || (s.cap + 'L')) + '<br>' + s.tare + 'kg</button>'; }).join('');
   $('chips').querySelectorAll('button').forEach(function (b) { b.onclick = function () { D.cap = Number(b.dataset.c); D.tare = Number(b.dataset.t); $('tare').value = D.tare; renderChips(); renderCalc(); }; });
   $('tare').value = D.tare;
+}
+/** 偵測廠商內勤調整桶規後，司機端自動重新載入 */
+function checkSpecVer(v) {
+  if (!v || !S.boot || !S.boot.specVersion || v === S.boot.specVersion || D._specBusy) return;
+  D._specBusy = 1;
+  call('bootstrap').then(function (b) {
+    S.boot.bucketSpecs = b.bucketSpecs; S.boot.specVersion = b.specVersion;
+    if ($('chips')) { renderChips(); renderCalc(); toast('桶規資料已由廠商更新'); }
+    D._specBusy = 0;
+  }, function () { D._specBusy = 0; });
 }
 function renderSchoolOpts(forcePick) {
   var list = S.boot.schools.slice();
@@ -427,6 +500,8 @@ function pickPhotoAndShoot() {
   if (D.records.some(function (r) { return r.kind === 'BUCKET' && r.bucketNo === ('0' + bno).slice(-2); })) {
     return toast('今日已有 #' + bno + ' 號桶，若拍不好請先按「重拍」刪除', true);
   }
+  // 開相機的同時先在背景預熱後端（GAS 冷啟動約需數秒），拍完照時即可快速回應
+  if (!D._warm || Date.now() - D._warm > 60000) { D._warm = Date.now(); call('me').catch(function () {}); }
   $('ffile').click();
 }
 function padKey(k) {
@@ -445,7 +520,14 @@ function renderCalc() {
   if ($('tare-lbl')) $('tare-lbl').textContent = D.tare;
   var lim = r1(D.cap * 0.8), w = $('ovw');
   if (net > lim) { w.style.display = 'block'; w.innerHTML = '⚠️ 淨重 ' + net.toFixed(1) + ' kg 已超過 ' + D.cap + 'L 桶 0.8 倍（' + lim + ' kg）八分滿，請留意職災與溢漏風險（仍可上傳）。'; } else w.style.display = 'none';
-  var q = getQ(); var qb = $('qb'); if (qb) { qb.style.display = q.length ? 'inline-block' : 'none'; qb.textContent = '待補傳 ' + q.length + ' 筆'; }
+  var q = getQ(); var qb = $('qb');
+  if (qb) {
+    var bad = q.filter(function (x) { return x._err; }).length, wait = q.length - bad;
+    qb.style.display = q.length ? 'inline-block' : 'none';
+    qb.className = 'pill ' + (bad ? 'pr' : 'pw'); qb.style.cursor = 'pointer';
+    qb.textContent = (wait ? '上傳中／待補傳 ' + wait + ' 筆' : '') + (bad ? (wait ? '；' : '') + '❌ 失敗 ' + bad + ' 筆（點此處理）' : '');
+    qb.onclick = openQueueModal;
+  }
 }
 function nextNo() {
   var m = 0; D.records.forEach(function (r) { if (r.kind === 'BUCKET') m = Math.max(m, parseInt(r.bucketNo, 10) || 0); });
@@ -453,7 +535,11 @@ function nextNo() {
 }
 function loadSchoolToday() {
   if (!D.code) return;
-  call('driverToday', { schoolCode: D.code }).then(function (r) { D.records = r; D.bucketNo = nextNo(); renderList(); renderCalc(); }, function (e) { toast(msg(e), true); });
+  var reqCode = D.code;
+  call('driverToday', { schoolCode: reqCode }).then(function (r) {
+    if (D.code !== reqCode) return;   // 已切換學校，丟棄過期回應
+    D.records = r.concat(pendingRecs(reqCode, r)); D.bucketNo = nextNo(); renderList(); renderCalc();
+  }, function (e) { toast(msg(e), true); });
 }
 function renderList() {
   var sc = S.boot.schools.filter(function (s) { return s.schoolCode === D.code; })[0];
@@ -462,7 +548,7 @@ function renderList() {
   $('lsttl').textContent = (sc ? sc.short : '') + '｜今日已上傳 ' + rs.length + ' 桶，合計 ' + sum + ' kg';
   if ($('lst-cnt')) $('lst-cnt').textContent = D.records.length;
   $('lst').innerHTML = D.records.length ? D.records.map(function (r) {
-    return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px dashed #e2e8f0;padding:6px 0;font-size:13px"><span>' + (r.kind === 'ZERO' ? '⭕ 停餐 0 kg' : '#' + h(r.bucketNo) + '（毛' + r.gross + '－皮' + r.tare + '）＝ <b>' + r.net + ' kg</b>') + ' <small style="color:var(--mu)">' + hm(r.time) + '</small>' + (r.pending ? ' <span class="pill pw">待補傳</span>' : '') + (r.warn ? ' <span class="pill pw">⚠️</span>' : '') + '</span>' +
+    return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px dashed #e2e8f0;padding:6px 0;font-size:13px"><span>' + (r.kind === 'ZERO' ? '⭕ 停餐 0 kg' : '#' + h(r.bucketNo) + '（毛' + r.gross + '－皮' + r.tare + '）＝ <b>' + r.net + ' kg</b>') + ' <small style="color:var(--mu)">' + hm(r.time) + '</small>' + (r.pending ? ' <span class="pill ' + (r.failed ? 'pr' : 'pw') + '">' + (r.failed ? '❌ 失敗：' + h(r.err) : '上傳中') + '</span>' : '') + (r.warn ? ' <span class="pill pw">⚠️</span>' : '') + '</span>' +
       (r.pending ? '' : '<button class="btn d s" data-v="' + h(r.id) + '">🗑️ 重拍</button>') + '</div>';
   }).join('') : '<div style="color:var(--mu);font-size:13px">本校今日尚無紀錄（從 #01 開始）</div>';
   $('lst').querySelectorAll('button[data-v]').forEach(function (b) {
@@ -485,8 +571,20 @@ function snap(source, label) {
       ['#86efac', '#e2e8f0', '#fde047'].forEach(function (col, i) { x.fillStyle = col; x.fillText(ls[i], 8, y + i * Math.round(fs * 1.2)); });
       ok(c.toDataURL('image/jpeg', 0.72));
     };
+    var viaImg = function () {
+      var url = URL.createObjectURL(source), im = new Image();
+      im.onload = function () { URL.revokeObjectURL(url); try { draw(im, im.naturalWidth, im.naturalHeight); } catch (e) { ng(e); } };
+      im.onerror = function (e) { URL.revokeObjectURL(url); ng(e); };
+      im.src = url;
+    };
     if (source instanceof File) {
-      var im = new Image(); im.onload = function () { draw(im, im.naturalWidth, im.naturalHeight); }; im.onerror = ng; im.src = URL.createObjectURL(source);
+      // 優先使用 createImageBitmap（解碼較快、不阻塞主執行緒），不支援時退回 Image
+      if (window.createImageBitmap) {
+        createImageBitmap(source).then(function (bm) {
+          try { draw(bm, bm.width, bm.height); } catch (e) { ng(e); }
+          if (bm.close) bm.close();
+        }, viaImg);
+      } else viaImg();
     } else { var v = $('cam'); if (!v || !v.videoWidth) return ng(new Error('相機尚未就緒')); draw(v, v.videoWidth, v.videoHeight); }
   });
 }
@@ -494,28 +592,31 @@ function wmLabel(extra) {
   var sc = S.boot.schools.filter(function (s) { return s.schoolCode === D.code; })[0] || {};
   var p = tp(srvNow()), t = roc(p.year + '-' + p.month + '-' + p.day) + ' ' + p.hour + ':' + p.minute + ':' + p.second;
   var gps = D.pos ? D.pos.lat.toFixed(5) + ',' + D.pos.lng.toFixed(5) : '無定位';
-  return ['【TCFW-116】' + D.code + ' ' + (sc.short || '') + ' | ' + D.car + ' (' + S.user.account + ')', t + ' | GPS ' + gps, extra];
+  return ['【TCFW-116】' + D.code + ' ' + (sc.short || '') + ' | ' + D.car + ' (' + S.user.account + (S.user.impersonating ? ' 機關代操作:' + S.user.realActor : '') + ')', t + ' | GPS ' + gps, extra];
 }
 async function shoot(file) {
   if (D.busy || !(file instanceof File)) return;
   var gross = parseFloat(D.gross) || 0, tare = D.tare;
   if (!D.code || !D.car) return toast('請先選擇車號與學校', true);
   if (!(gross > tare)) return toast('毛重必須大於桶重', true);
-  var net = r1(gross - tare), bno = D.bucketNo;
-  D.busy = true; $('shoot').disabled = true; $('shoot').textContent = '壓縮與上傳中…';
+  var net = r1(gross - tare), bno = D.bucketNo, isImp = !!(S.user && S.user.impersonating);
+  D.busy = true; $('shoot').disabled = true; $('shoot').textContent = '處理照片中…';
   try {
     var photo = await snap(file, function () { return wmLabel('#' + bno + '  毛' + gross.toFixed(1) + ' - 皮' + tare.toFixed(1) + ' = 淨' + net.toFixed(1) + ' kg'); });
     var payload = { clientId: uuid(), schoolCode: D.code, car: D.car, bucketNo: bno, cap: D.cap, tare: tare, gross: gross, photo: photo, src: 'CAM_FILE', lat: D.pos ? D.pos.lat : '', lng: D.pos ? D.pos.lng : '', clientTs: Date.now() + S.offset };
-    try {
-      var rec = await call('addBucket', payload); D.records.push(rec); toast('✅ #' + bno + ' 已上傳');
+    if (isImp) {
+      // 機關代操作：不使用本機佇列，直接送出並即時顯示結果
+      $('shoot').textContent = '上傳中…';
+      var rec = await call('addBucket', payload); D.records.push(rec); toast('✅ #' + bno + ' 已上傳（機關代操作）');
       if (rec.vehicleLoad) { D.load = rec.vehicleLoad; renderVehicleLoad(); }
       if (rec.warn) toast('⚠️ ' + rec.warn, true);
-    } catch (e) {
-      if (isSrvErr(e)) throw e;
+    } else {
+      // 樂觀 UI：先持久化到本機佇列即解鎖畫面，司機可立即過磅下一桶；由背景循序上傳
+      payload._acct = S.user.account;
       var q = getQ(); q.push(payload); setQ(q);
-      D.records.push({ id: 'q' + payload.clientId, kind: 'BUCKET', bucketNo: ('0' + bno).slice(-2), gross: gross, tare: tare, net: net, time: '', pending: true });
+      D.records.push({ id: 'q' + payload.clientId, clientId: payload.clientId, kind: 'BUCKET', bucketNo: ('0' + bno).slice(-2), gross: gross, tare: tare, net: net, time: '', pending: true });
       renderVehicleLoad();
-      toast('網路異常，已暫存本機，連線後自動補傳（請當日內完成）', true);
+      flushQueue();
     }
     D.gross = '0'; D.bucketNo = nextNo(); renderList(); renderCalc();
   } catch (e) { toast(msg(e), true); }
@@ -530,20 +631,67 @@ async function shootZero() {
     toast('已登錄停餐 0 kg'); loadSchoolToday();
   } catch (e) { toast(msg(e), true); }
 }
+/** 背景循序上傳（同時只送一筆，避免搶鎖）；伺服器拒收的項目不再被靜默刪除，改標記失敗供司機處理 */
+var AUTH_ERR = /登入|憑證|逾時|尚未/;
 async function flushQueue() {
-  var q = getQ(); if (!q.length || D._flushing) return; D._flushing = true;
-  while (q.length) {
-    try { await call('addBucket', q[0]); q.shift(); setQ(q); }
-    catch (e) { if (isSrvErr(e)) { toast('補傳略過一筆：' + msg(e), true); q.shift(); setQ(q); } else break; }
-  }
-  D._flushing = false; renderCalc(); if (D.code && $('lst')) loadSchoolToday();
+  if (D._flushing || !S.user || S.user.impersonating) return;
+  D._flushing = true;
+  var did = false;
+  try {
+    while (true) {
+      var item = getQ().filter(function (x) { return !x._err; })[0];
+      if (!item) break;
+      try {
+        var rec = await call('addBucket', qStrip(item));
+        did = true; removeQItem(item.clientId);
+        toast('✅ #' + rec.bucketNo + ' 已上傳');
+        if (rec.vehicleLoad && rec.vehicleLoad.plate === D.car) D.load = rec.vehicleLoad;
+        if (rec.warn) toast('⚠️ ' + rec.warn, true);
+        checkSpecVer(rec.specVersion);
+      } catch (e) {
+        if (isSrvErr(e) && !AUTH_ERR.test(msg(e))) {
+          markQErr(item.clientId, msg(e)); did = true;
+          toast('❌ #' + item.bucketNo + ' 上傳失敗：' + msg(e), true);
+        } else {
+          if (isSrvErr(e)) toast('登入已逾時，資料已保留，請重新登入後自動補傳', true);
+          break;   // 網路或登入問題：保留待補傳，稍後重試
+        }
+      }
+    }
+  } finally { D._flushing = false; }
+  renderCalc();
+  if (did && $('vload-box')) renderVehicleLoad();
+  if (did && D.code && $('lst')) loadSchoolToday();
+}
+function openQueueModal() {
+  var q = getQ(); if (!q.length) return toast('沒有待處理項目');
+  var sch = {}; ((S.boot && S.boot.schools) || []).forEach(function (s) { sch[s.schoolCode] = s.short; });
+  var m = modal('<div style="display:flex;justify-content:space-between;align-items:center"><b>📤 待補傳／失敗清單</b><button class="btn s" onclick="closeModal()">關閉</button></div>' +
+    '<div style="font-size:12px;color:var(--mu);margin:6px 0">失敗項目不會被自動刪除；請確認原因後按「重試」，確定不需要時才「捨棄」。</div>' +
+    q.map(function (x) {
+      return '<div style="border-top:1px dashed #e2e8f0;padding:7px 0;font-size:13px"><div><b>' + h(sch[x.schoolCode] || x.schoolCode) + '</b> #' + h(x.bucketNo) + '（毛' + h(x.gross) + '－皮' + h(x.tare) + '）</div>' +
+        (x._err ? '<div style="color:var(--r)">❌ ' + h(x._err) + '</div>' : '<div style="color:var(--mu)">待上傳…</div>') +
+        '<div style="margin-top:4px;display:flex;gap:6px"><button class="btn s p" data-qr="' + h(x.clientId) + '">重試</button><button class="btn s d" data-qd="' + h(x.clientId) + '">捨棄</button></div></div>';
+    }).join(''));
+  m.querySelectorAll('button[data-qr]').forEach(function (b) {
+    b.onclick = function () {
+      setQ(getQ().map(function (x) { if (x.clientId === b.dataset.qr) delete x._err; return x; }));
+      closeModal(); renderCalc(); flushQueue();
+    };
+  });
+  m.querySelectorAll('button[data-qd]').forEach(function (b) {
+    b.onclick = function () {
+      if (!confirm('確定捨棄這筆尚未上傳的過磅紀錄？捨棄後照片與重量資料將無法找回。')) return;
+      removeQItem(b.dataset.qd); closeModal(); renderCalc(); loadSchoolToday();
+    };
+  });
 }
 setInterval(function () { if (S.user && S.user.role === 'DRIVER' && !S.user.impersonating) flushQueue(); }, 30000);
 
 function loadVehicleLoad() {
   if (!D.car || !$('vload-box')) return;
   call('vehicleLoad', { plate: D.car }).then(function (ld) {
-    D.load = ld; renderVehicleLoad();
+    D.load = ld; renderVehicleLoad(); checkSpecVer(ld.specVersion);
   }, function () { /* ignore */ });
 }
 function renderVehicleLoad() {
@@ -747,7 +895,7 @@ function viewStatus() {
               ((x.backupCar || x.resolveNote) ? '<div style="font-size:12px;color:var(--g);margin-top:2px">內勤處置：' + (x.backupCar ? '備援車 <b>' + h(x.backupCar) + '</b>　' : '') + h(x.resolveNote) + '</div>' : '') +
               '</div><div style="display:flex;gap:6px;flex-wrap:wrap">' +
               (x.hasPhoto ? '<button class="btn s" data-iph="' + h(x.id) + '">📷 現場照</button>' : '') +
-              (!S.user.impersonating ? '<button class="btn s a" data-ires="' + idx + '">🛠️ 更新處置</button>' : '') +
+              (!S.user.impersonating || S.user.impReadOnly === false ? '<button class="btn s a" data-ires="' + idx + '">🛠️ 更新處置</button>' : '') +
               '</div></div>';
           }).join('') + '</div>';
         $('v-inc').querySelectorAll('button[data-iph]').forEach(function (b) {
@@ -843,14 +991,68 @@ function exportCsv() {
 function vmIsActive(v) { return v === true || v === 'TRUE'; }
 function viewVendorManage() {
   V.mTab = V.mTab || 'veh';
-  var sub = [['veh', '🚚 車輛管理'], ['rte', '🗺️ 路線安排'], ['drv', '👷 司機管理']];
+  var sub = [['veh', '🚚 車輛管理'], ['rte', '🗺️ 路線安排'], ['drv', '👷 司機管理'], ['spec', '🪣 桶規／皮重']];
   $('main').innerHTML = '<div class="card" style="padding:10px 14px"><div class="row" style="gap:6px">' +
     sub.map(function (t) { return '<button class="btn ' + (V.mTab === t[0] ? 'p' : '') + '" data-mt="' + t[0] + '">' + t[1] + '</button>'; }).join('') +
     '</div></div><div id="vm-body"><div class="card">載入中…</div></div>';
   $('main').querySelectorAll('button[data-mt]').forEach(function (b) {
     b.onclick = function () { V.mTab = b.dataset.mt; viewVendorManage(); };
   });
-  ({ veh: vmRenderVehicles, rte: vmRenderRoutes, drv: vmRenderDrivers })[V.mTab]();
+  ({ veh: vmRenderVehicles, rte: vmRenderRoutes, drv: vmRenderDrivers, spec: vmRenderSpecs })[V.mTab]();
+}
+function vmRenderSpecs() {
+  call('listBucketSpecs').then(function (rows) {
+    S.boot.bucketSpecs = rows.filter(function (s) { return s.active === 'TRUE'; });
+    var rd1 = function (n) { return Math.round(n * 10) / 10; };
+    $('vm-body').innerHTML = '<div class="card"><h3>新增／編輯桶規</h3>' +
+      '<div class="warnbar" style="margin-bottom:10px">皮重直接影響淨重與請款（每桶皮重少 1 kg ≈ 多請款 9.5 元）。所有異動都會寫入稽核紀錄供立約機關查核；系統並限制皮重不得低於容量 3%（至少 1.5 kg）、不得高於容量 25%。已上傳的紀錄不受影響，司機端會自動更新桶規。</div><div class="row">' +
+      '<div><label>容量 L</label><input id="bs-cap" type="number" min="10" max="500" style="width:80px"></div>' +
+      '<div><label>顯示名稱</label><input id="bs-label" placeholder="例：120L" style="width:90px"></div>' +
+      '<div><label>標準皮重 kg</label><input id="bs-tare" type="number" step="0.1" style="width:90px"></div>' +
+      '<div><label>合理下限 kg</label><input id="bs-min" type="number" step="0.1" style="width:90px"></div>' +
+      '<div><label>合理上限 kg</label><input id="bs-max" type="number" step="0.1" style="width:90px"></div>' +
+      '<div style="flex:1;min-width:150px"><label>異動原因（必填）</label><input id="bs-reason" placeholder="例：實測桶重／更換新桶具" style="width:100%"></div>' +
+      '<div style="padding-bottom:6px"><label style="display:flex;align-items:center;gap:5px;margin:0;cursor:pointer"><input type="checkbox" id="bs-act" checked> 啟用</label></div>' +
+      '<button class="btn p" id="bs-save">💾 儲存桶規</button><button class="btn" id="bs-rst">清除</button></div>' +
+      '<div id="bs-hint" style="font-size:12px;color:var(--mu);margin-top:6px"></div></div>' +
+      '<div class="card"><h3>桶規清單</h3><div style="overflow:auto"><table class="t"><tr><th>容量</th><th>名稱</th><th>標準皮重</th><th>合理範圍</th><th>系統上下限</th><th>狀態</th><th>最後異動</th><th>操作</th></tr>' +
+      (rows.map(function (s, idx) {
+        var on = s.active === 'TRUE';
+        return '<tr><td><b>' + h(s.cap) + ' L</b></td><td>' + h(s.label) + '</td><td>' + h(s.tare) + ' kg</td><td>' + h(s.minTare) + '～' + h(s.maxTare) + '</td><td>' + h(s.floor) + '～' + h(s.ceil) + '</td><td>' +
+          (on ? '<span class="pill pg">啟用</span>' : '<span class="pill pr">停用</span>') + '</td><td style="font-size:12px">' + h(s.updatedAt) + '<br>' + h(s.updatedBy) + '</td><td style="white-space:nowrap">' +
+          '<button class="btn s" data-se="' + idx + '">✏️ 編輯</button> <button class="btn s ' + (on ? 'd' : 'p') + '" data-st="' + idx + '">' + (on ? '停用' : '啟用') + '</button></td></tr>';
+      }).join('') || '<tr><td colspan="8" style="color:var(--mu)">尚無桶規</td></tr>') + '</table></div></div>';
+    var hint = function () {
+      var c = Number($('bs-cap').value);
+      $('bs-hint').textContent = c > 0 ? ('系統硬性上下限：' + Math.max(1.5, rd1(c * 0.03)) + ' ～ ' + rd1(c * 0.25) + ' kg') : '';
+    };
+    $('bs-cap').oninput = hint;
+    $('bs-rst').onclick = function () {
+      ['bs-cap', 'bs-label', 'bs-tare', 'bs-min', 'bs-max', 'bs-reason'].forEach(function (i) { $(i).value = ''; });
+      $('bs-cap').readOnly = false; $('bs-act').checked = true; hint();
+    };
+    var save = function (payload) {
+      call('saveBucketSpec', payload).then(function () { toast('桶規已儲存，司機端將自動更新'); vmRenderSpecs(); }, function (e) { toast(msg(e), true); });
+    };
+    $('bs-save').onclick = function () {
+      save({ cap: $('bs-cap').value, label: $('bs-label').value, tare: $('bs-tare').value, minTare: $('bs-min').value, maxTare: $('bs-max').value, reason: $('bs-reason').value, active: $('bs-act').checked });
+    };
+    $('vm-body').querySelectorAll('button[data-se]').forEach(function (b) {
+      b.onclick = function () {
+        var s = rows[Number(b.dataset.se)];
+        $('bs-cap').value = s.cap; $('bs-cap').readOnly = true; $('bs-label').value = s.label; $('bs-tare').value = s.tare; $('bs-min').value = s.minTare; $('bs-max').value = s.maxTare; $('bs-act').checked = s.active === 'TRUE'; $('bs-reason').value = '';
+        hint(); window.scrollTo(0, 0); $('bs-tare').focus();
+      };
+    });
+    $('vm-body').querySelectorAll('button[data-st]').forEach(function (b) {
+      b.onclick = function () {
+        var s = rows[Number(b.dataset.st)], next = s.active !== 'TRUE';
+        var why = prompt('請輸入' + (next ? '啟用' : '停用') + ' ' + s.cap + 'L 桶規的原因：');
+        if (why === null || !why.trim()) return;
+        save({ cap: s.cap, label: s.label, tare: s.tare, minTare: s.minTare, maxTare: s.maxTare, reason: why, active: next });
+      };
+    });
+  }, function (e) { $('vm-body').innerHTML = '<div class="card">' + h(msg(e)) + '</div>'; });
 }
 function vmRenderVehicles() {
   Promise.all([call('listVehicles'), call('listDrivers')]).then(function (res) {
@@ -1229,9 +1431,13 @@ function viewAccounts() {
   }, function (e) { toast(msg(e), true); });
 }
 function openImpersonateModal() {
-  var selRole = 'SCHOOL_VIEWER';
-  var m = modal('<div style="display:flex;justify-content:space-between;align-items:center"><b>🎭 模擬其他身份（嚴格唯讀）</b><button class="btn s" onclick="closeModal()">關閉</button></div>' +
-    '<div class="warnbar" style="margin:10px 0">模擬模式下僅供檢視畫面與查驗問題，所有寫入／修改／鎖帳功能皆會被後端阻擋。</div>' +
+  var selRole = 'SCHOOL_VIEWER', impMode = 'RO';
+  var m = modal('<div style="display:flex;justify-content:space-between;align-items:center"><b>🎭 模擬其他身份</b><button class="btn s" onclick="closeModal()">關閉</button></div>' +
+    '<label style="margin-top:10px">0. 模擬模式</label><div class="chips" id="imp-mode" style="margin-bottom:6px">' +
+    '<button type="button" class="on" data-im="RO">👁️ 唯讀（預設）</button><button type="button" data-im="RW">✍️ 可操作（代操作）</button></div>' +
+    '<div class="warnbar" id="imp-ro-tip" style="margin-bottom:10px">唯讀：僅供檢視畫面與查驗問題，所有寫入／修改功能都會被後端阻擋。</div>' +
+    '<div id="imp-rw" style="display:none;margin-bottom:10px"><div class="warnbar" style="background:#fee2e2;border-color:#b91c1c;color:#7f1d1d;margin-bottom:6px">可操作模式：有效 30 分鐘；所有異動將以「機關代操作」實名留痕（照片浮水印、紀錄備註、稽核紀錄）。禁止改密碼、月結鎖帳與司機帳號管理；學校檢視永遠唯讀。</div>' +
+    '<input id="imp-reason" placeholder="代操作事由（必填，至少 4 字）" style="width:100%"></div>' +
     '<label>1. 選擇要模擬的角色</label><div class="chips" id="imp-roles" style="margin-bottom:10px">' +
     '<button type="button" class="on" data-ir="SCHOOL_VIEWER">🏫 學校檢視</button>' +
     '<button type="button" data-ir="DRIVER">🚚 清運司機</button>' +
@@ -1265,12 +1471,26 @@ function openImpersonateModal() {
     }
     $('imp-list').innerHTML = html;
     $('imp-list').querySelectorAll('button[data-go-role]').forEach(function (b) {
-      b.onclick = function () { startImpersonate(b.dataset.goRole, b.dataset.goAcct || '', b.dataset.goCode || ''); };
+      b.onclick = function () { var o = impOpts(); if (o === false) return; startImpersonate(b.dataset.goRole, b.dataset.goAcct || '', b.dataset.goCode || '', o); };
     });
   };
+  var impOpts = function () {
+    if (impMode !== 'RW' || selRole === 'SCHOOL_VIEWER') return null;
+    var why = ($('imp-reason').value || '').trim();
+    if (why.length < 4) { toast('「可操作」模式須填寫代操作事由（至少 4 字）', true); return false; }
+    if (!confirm('即將以「可操作」模式代為操作。\n\n事由：' + why + '\n\n所有異動將以您的機關帳號實名留痕，確定繼續？')) return false;
+    return { readOnly: false, reason: why };
+  };
+  var syncMode = function () {
+    if (selRole === 'SCHOOL_VIEWER') impMode = 'RO';
+    m.querySelectorAll('#imp-mode button').forEach(function (x) { x.classList.toggle('on', x.dataset.im === impMode); x.disabled = (x.dataset.im === 'RW' && selRole === 'SCHOOL_VIEWER'); });
+    $('imp-rw').style.display = impMode === 'RW' ? 'block' : 'none';
+    $('imp-ro-tip').style.display = impMode === 'RW' ? 'none' : 'block';
+  };
+  m.querySelectorAll('#imp-mode button').forEach(function (b) { b.onclick = function () { impMode = b.dataset.im; syncMode(); }; });
   m.querySelectorAll('#imp-roles button').forEach(function (b) {
     b.onclick = function () {
-      selRole = b.dataset.ir;
+      selRole = b.dataset.ir; syncMode();
       m.querySelectorAll('#imp-roles button').forEach(function (x) { x.classList.toggle('on', x === b); });
       if (selRole !== 'SCHOOL_VIEWER' && !accountsCache) {
         call('listAccounts').then(function (rows) { accountsCache = rows; drawList(); }, function (e) { toast(msg(e), true); });
@@ -1279,10 +1499,11 @@ function openImpersonateModal() {
     };
   });
   $('imp-q').oninput = drawList;
+  syncMode();
   drawList();
 }
-function startImpersonate(role, account, schoolCode) {
-  call('impersonate', { role: role, account: account, schoolCode: schoolCode }).then(function (r) {
+function startImpersonate(role, account, schoolCode, opts) {
+  call('impersonate', { role: role, account: account, schoolCode: schoolCode, readOnly: !(opts && opts.readOnly === false), reason: opts ? opts.reason : '' }).then(function (r) {
     S.realToken = S.realToken || S.token;
     sessionStorage.setItem('tcfw_imp_tk', r.token);
     S.token = r.token; S.user = r.user; S.offset = r.serverNow - Date.now();
