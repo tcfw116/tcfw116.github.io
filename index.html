@@ -147,10 +147,10 @@ function ymOptions(sel) {
   }
   return o;
 }
-function modal(html) {
+function modal(html, staticMode) {
   var d = document.createElement('div'); d.className = 'modal'; d.id = 'modal';
   d.innerHTML = '<div>' + html + '</div>';
-  d.addEventListener('click', function (e) { if (e.target === d) d.remove(); });
+  if (!staticMode) d.addEventListener('click', function (e) { if (e.target === d) d.remove(); });
   document.body.appendChild(d); return d;
 }
 function closeModal() { var m = $('modal'); if (m) m.remove(); }
@@ -379,7 +379,8 @@ function viewDriver() {
     '<div id="vload-box"></div>' +
     '<div id="drv-cfg" class="card" style="display:none;padding:10px;margin-bottom:8px"><div class="row"><div style="flex:1"><label>今日執勤車號（白名單）</label><select id="car" style="width:100%">' + veh.map(function (v) { return '<option' + (v === D.car ? ' selected' : '') + '>' + h(v) + '</option>'; }).join('') + '</select></div></div>' +
     '<div style="margin-top:6px"><label>清運路線篩選（依廠商規劃順序）</label><div class="chips" id="rchips"></div></div>' +
-    '<div style="margin-top:6px"><label>清運學校　<span id="gpsst" style="color:var(--mu)"></span></label><select id="sch" style="width:100%"></select></div></div>' +
+    '<div style="margin-top:6px"><label>清運學校　<span id="gpsst" style="color:var(--mu)"></span></label><select id="sch" style="width:100%"></select></div>' +
+    '<label style="display:flex;align-items:center;gap:6px;margin-top:8px;cursor:pointer;font-size:13px;color:var(--tx);font-weight:600"><input type="checkbox" id="gps-prompt-on"' + (nearPromptOn() ? ' checked' : '') + '> 靠近學校自動跳出切換確認框（GPS 180m 內）</label></div>' +
     '<div class="card" style="padding:11px;margin-bottom:0">' +
     '<input id="ffile" type="file" accept="image/*" capture="environment" style="display:none">' +
     '<div class="drv-opt-bar"><span>#<span id="bno-lbl">01</span> 桶 · <span id="cap-lbl">200</span>L (<span id="tare-lbl">11.5</span>kg)</span><button type="button" class="btn" id="drv-opt-btn" style="padding:5px 10px;font-size:14px">⚙️ 桶規/桶號</button></div>' +
@@ -397,6 +398,7 @@ function viewDriver() {
   $('lst-btn').onclick = function () { var w = $('lst-wrap'); w.style.display = w.style.display === 'none' ? 'block' : 'none'; };
   $('car').onchange = function () { D.car = this.value; if (!isImp) localStorage.setItem('tcfw_car', D.car); renderDrvBar(); loadVehicleLoad(); };
   $('sch').onchange = function () { D.code = this.value; renderDrvBar(); loadSchoolToday(); };
+  $('gps-prompt-on').onchange = function () { localStorage.setItem('tcfw_gps_prompt', this.checked ? '1' : '0'); };
   $('bno').oninput = function () { D.bucketNo = this.value; renderCalc(); };
   $('tare').oninput = function () { D.tare = parseFloat(this.value) || 0; renderCalc(); };
   document.querySelectorAll('.pad button[data-k]').forEach(function (b) { b.onclick = function () { padKey(b.dataset.k); }; });
@@ -483,13 +485,49 @@ function renderSchoolOpts(forcePick) {
   }).join('');
   if (!D.route && D.pos && list.length && !D._picked) { D._picked = 1; if (list[0]._d != null && list[0]._d < 300 && list[0].schoolCode !== D.code) { D.code = list[0].schoolCode; $('sch').value = D.code; loadSchoolToday(); } }
   renderDrvBar();
+  return list;
+}
+function nearPromptOn() { return localStorage.getItem('tcfw_gps_prompt') !== '0'; }
+function checkNearSchool(list) {
+  if (!nearPromptOn() || !D.pos || !(D.pos.acc <= 80) || !$('drv')) return;
+  if ((S.user && S.user.impersonating) || D.busy || D.gross !== '0' || $('modal')) return;
+  var now = Date.now();
+  D._nearSkip = D._nearSkip || {};
+  var best = null;
+  list.forEach(function (s) {
+    if (s._d == null) return;
+    if (s._d > 350 && D._nearSkip[s.schoolCode]) delete D._nearSkip[s.schoolCode];
+    if (s._d < 180 && (!best || s._d < best._d)) best = s;
+  });
+  if (!best || best.schoolCode === D.code) return;
+  if (D._nearSkip[best.schoolCode] && (now - D._nearSkip[best.schoolCode]) < 15 * 60000) return;
+  modal('<div style="text-align:center;padding:6px 2px">' +
+    '<div style="font-size:19px;font-weight:900;margin-bottom:6px">📍 準備清運【' + h(best.short) + '】</div>' +
+    '<div style="font-size:13px;color:var(--mu);margin-bottom:16px">目前距離約 ' + Math.round(best._d) + ' m，是否切換為該校？</div>' +
+    '<div style="display:flex;gap:10px">' +
+    '<button type="button" class="btn" id="near-no" style="flex:1;padding:12px;font-size:16px">否</button>' +
+    '<button type="button" class="btn p" id="near-yes" style="flex:1;padding:12px;font-size:16px">是</button>' +
+    '</div></div>', true);
+  $('near-yes').onclick = function () {
+    closeModal();
+    D.code = best.schoolCode;
+    if ($('sch')) $('sch').value = D.code;
+    renderDrvBar();
+    loadSchoolToday();
+  };
+  $('near-no').onclick = function () {
+    D._nearSkip[best.schoolCode] = Date.now();
+    closeModal();
+  };
 }
 function startGps() {
   if (!navigator.geolocation) { $('gpsst').textContent = '裝置不支援定位'; return; }
-  navigator.geolocation.watchPosition(function (p) {
+  if (D._gpsId != null) { try { navigator.geolocation.clearWatch(D._gpsId); } catch (e) {} }
+  D._gpsId = navigator.geolocation.watchPosition(function (p) {
     D.pos = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy };
     if ($('gpsst')) $('gpsst').textContent = '📍定位中 ±' + Math.round(p.coords.accuracy) + 'm';
-    renderSchoolOpts();
+    var list = renderSchoolOpts();
+    checkNearSchool(list);
   }, function () { if ($('gpsst')) $('gpsst').textContent = '⚠️ 未取得定位'; }, { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 });
 }
 function pickPhotoAndShoot() {
