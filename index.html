@@ -1086,11 +1086,11 @@ function viewStatus() {
       rows.sort(function (a, b) { return (a.route + a.routeCode).localeCompare(b.route + b.routeCode, 'zh-Hant'); });
       var c = { DONE: 0, ZERO: 0, PENDING: 0 }; rows.forEach(function (r) { c[r.state]++; });
       $('vl').innerHTML = '<div class="card"><b>共 ' + rows.length + ' 校</b>　<span class="pill pg">已收運 ' + c.DONE + '</span> <span class="pill pb">停餐 ' + c.ZERO + '</span> <span class="pill pr">尚未回報 ' + c.PENDING + '</span></div>' +
-        '<div class="card"><table class="t"><tr><th>路線站序</th><th>分區</th><th>學校</th><th>桶數</th><th>淨重 kg</th><th>警示筆數</th><th>狀態</th></tr>' +
+        '<div class="card"><div style="overflow:auto"><table class="t"><tr><th>路線站序</th><th>分區</th><th>學校</th><th>桶數</th><th>淨重 kg</th><th>警示筆數</th><th>清運時間</th><th>狀態</th></tr>' +
         rows.map(function (r) {
-          return '<tr><td>' + h(r.route) + ' <b>' + h(r.routeCode) + '</b></td><td>' + r.zone + '（項次' + r.item + '）</td><td>' + r.schoolCode + ' ' + h(r.short) + '</td><td>' + r.buckets + '</td><td>' + r.net + '</td><td>' + (r.warns ? '<span class="pill pw">' + r.warns + '</span>' : '0') + '</td><td>' +
+          return '<tr><td>' + h(r.route) + ' <b>' + h(r.routeCode) + '</b></td><td>' + r.zone + '（項次' + r.item + '）</td><td>' + r.schoolCode + ' ' + h(r.short) + '</td><td>' + r.buckets + '</td><td>' + r.net + '</td><td>' + (r.warns ? '<span class="pill pw">' + r.warns + '</span>' : '0') + '</td><td style="white-space:nowrap">' + (r.timeRange ? h(r.timeRange) : '<span style="color:var(--mu)">—</span>') + '</td><td>' +
             ({ DONE: '<span class="pill pg">已收運</span>', ZERO: '<span class="pill pb">停餐 0kg</span>', PENDING: '<span class="pill pr">尚未回報</span>' })[r.state] + '</td></tr>';
-        }).join('') + '</table></div>';
+        }).join('') + '</table></div></div>';
     }, function (e) { toast(msg(e), true); });
   };
   $('vgo').onclick = run; $('vr').onchange = run; run();
