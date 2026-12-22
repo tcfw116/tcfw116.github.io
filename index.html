@@ -377,7 +377,8 @@ function viewDriver() {
     (isImp ? (S.user.impReadOnly === false ? '<div class="warnbar" style="margin-bottom:8px;background:#fee2e2;border-color:#b91c1c;color:#7f1d1d">🎭 機關代操作模式：本次過磅／停餐將以機關實名留痕，照片浮水印標註「機關代操作」，且不使用本機離線暫存</div>' : '<div class="warnbar" style="margin-bottom:8px">🎭 模擬檢視模式（唯讀）：僅供畫面測試，不可上傳過磅或登錄停餐</div>') : '') +
     '<div class="drv-bar" id="drv-bar"><span id="drv-bar-l">📍 載入中…</span><span class="sub"><span id="drv-bar-r"></span> ▾ 切換</span></div>' +
     '<div id="vload-box"></div>' +
-    '<div id="drv-cfg" class="card" style="display:none;padding:10px;margin-bottom:8px"><div class="row"><div style="flex:1"><label>今日執勤車號（白名單）</label><select id="car" style="width:100%">' + veh.map(function (v) { return '<option' + (v === D.car ? ' selected' : '') + '>' + h(v) + '</option>'; }).join('') + '</select></div></div>' +
+    '<div id="drv-cfg" class="card" style="display:none;padding:10px;margin-bottom:8px"><div><label>今日執勤車號（白名單）</label><div style="display:flex;gap:6px;align-items:center"><select id="car" style="flex:1;min-width:0">' + veh.map(function (v) { return '<option' + (v === D.car ? ' selected' : '') + '>' + h(v) + '</option>'; }).join('') + '</select><button type="button" class="btn w" id="unload-btn" style="white-space:nowrap;padding:8px 10px;font-size:14px">🏭 卸載清空</button></div></div>' +
+    '<div id="vload-cfg" style="margin-top:6px"></div>' +
     '<div style="margin-top:6px"><label>清運路線篩選（依廠商規劃順序）</label><div class="chips" id="rchips"></div></div>' +
     '<div style="margin-top:6px"><label>清運學校　<span id="gpsst" style="color:var(--mu)"></span></label><select id="sch" style="width:100%"></select></div>' +
     '<label style="display:flex;align-items:center;gap:6px;margin-top:8px;cursor:pointer;font-size:13px;color:var(--tx);font-weight:600"><input type="checkbox" id="gps-prompt-on"' + (nearPromptOn() ? ' checked' : '') + '> 靠近學校自動跳出切換確認框（GPS 180m 內）</label></div>' +
@@ -391,7 +392,7 @@ function viewDriver() {
     '<div class="big" id="gross">0</div><div id="ovw" class="warnbar" style="display:none;margin-top:6px"></div>' +
     '<div class="pad" style="margin-top:8px">' + ['7', '8', '9', '⌫', '4', '5', '6', 'C', '1', '2', '3', '.'].map(function (k) { return '<button data-k="' + k + '"' + (k === '⌫' || k === 'C' ? ' class="x"' : '') + '>' + k + '</button>'; }).join('') + '<button data-k="0" style="grid-column:span 3">0</button><button data-k="." style="visibility:hidden"></button></div>' +
     '<button class="shoot" id="shoot" style="margin-top:8px">📸 拍本桶並即時上傳</button></div>' +
-    '<div style="display:flex;align-items:center;gap:6px;margin-top:10px;flex-wrap:wrap"><button type="button" class="btn" id="lst-btn" style="padding:7px 10px;font-size:13px">📋 已上傳 (<span id="lst-cnt">0</span>)</button><button type="button" class="btn" id="zero" style="padding:7px 10px;font-size:13px">⭕ 0kg停餐</button><button type="button" class="btn" id="unload-btn" style="padding:7px 10px;font-size:13px">🏭 卸載清空</button><button type="button" class="btn" id="inc-btn" style="padding:7px 10px;font-size:13px;border-color:var(--r);color:var(--r)">🚨 異常通報</button><span id="qb" class="pill pw" style="display:none"></span></div>' +
+    '<div style="display:flex;align-items:center;gap:6px;margin-top:10px;flex-wrap:wrap"><button type="button" class="btn" id="lst-btn" style="padding:7px 10px;font-size:13px">📋 已上傳 (<span id="lst-cnt">0</span>)</button><button type="button" class="btn" id="zero" style="padding:7px 10px;font-size:13px">⭕ 0kg停餐</button><button type="button" class="btn" id="inc-btn" style="padding:7px 10px;font-size:13px;border-color:var(--r);color:var(--r)">🚨 異常通報</button><span id="qb" class="pill pw" style="display:none"></span></div>' +
     '<div id="lst-wrap" class="card" style="display:none;margin-top:8px"><h3 id="lsttl" style="font-size:13px;margin:0 0 6px">今日已上傳</h3><div id="lst"></div></div></div>';
   $('drv-bar').onclick = function () { var c = $('drv-cfg'); c.style.display = c.style.display === 'none' ? 'block' : 'none'; };
   $('drv-opt-btn').onclick = function () { var o = $('drv-opt'); o.style.display = o.style.display === 'none' ? 'block' : 'none'; };
@@ -421,6 +422,17 @@ function viewDriver() {
     window.addEventListener('beforeunload', function (e) { if (S.user && S.user.role === 'DRIVER' && getQ().length) { e.preventDefault(); e.returnValue = ''; } });
   }
 }
+function calcCurLoad() {
+  var ld = D.load;
+  if (!ld) return { curB: 0, curNet: 0, qLen: 0, pct: 0 };
+  var isImp = !!(S.user && S.user.impersonating);
+  var q = isImp ? [] : getQ().filter(function (x) { return x.car === D.car; });
+  var curB = ld.currentBuckets + q.length;
+  var curNet = r1(ld.currentNet + q.reduce(function (a, x) { return a + Math.max(0, (Number(x.gross) || 0) - (Number(x.tare) || 0)); }, 0));
+  var pctB = ld.maxBuckets ? Math.round(curB / ld.maxBuckets * 100) : 0;
+  var pctK = ld.maxKg ? Math.round(curNet / ld.maxKg * 100) : 0;
+  return { curB: curB, curNet: curNet, qLen: q.length, pct: Math.max(pctB, pctK) };
+}
 function renderDrvBar() {
   var sc = S.boot.schools.filter(function (s) { return s.schoolCode === D.code; })[0];
   var dd = '';
@@ -428,8 +440,13 @@ function renderDrvBar() {
     var m = distM(D.pos.lat, D.pos.lng, sc.lat, sc.lng);
     dd = ' (' + (m < 1000 ? Math.round(m) + 'm' : (m / 1000).toFixed(1) + 'km') + ')';
   }
+  var ltxt = '';
+  if (D.load && D.load.plate === D.car) {
+    var cl = calcCurLoad();
+    ltxt = ' · ' + cl.curB + '桶 ' + Math.round(cl.curNet) + 'kg';
+  }
   if ($('drv-bar-l')) $('drv-bar-l').innerHTML = '📍 <b>' + h(sc ? sc.short : '未選校') + '</b>' + h(dd);
-  if ($('drv-bar-r')) $('drv-bar-r').textContent = (D.car || '未選車') + ' · ' + (D.route || '全部');
+  if ($('drv-bar-r')) $('drv-bar-r').textContent = (D.car || '未選車') + ltxt;
 }
 function renderRouteChips() {
   var opts = [['', '全部'], ['第一路線', '一線(屯)'], ['第二路線', '二線(山)'], ['第三路線', '三線(南)'], ['第四路線', '四線(海)']];
@@ -733,29 +750,36 @@ function loadVehicleLoad() {
   }, function () { /* ignore */ });
 }
 function renderVehicleLoad() {
-  var box = $('vload-box'); if (!box || !D.load) return;
+  var box = $('vload-box'), cfgBox = $('vload-cfg');
+  if ((!box && !cfgBox) || !D.load) return;
   var ld = D.load;
-  var isImp = !!(S.user && S.user.impersonating);
-  var q = isImp ? [] : getQ().filter(function (x) { return x.car === D.car; });
-  var curB = ld.currentBuckets + q.length;
-  var curNet = r1(ld.currentNet + q.reduce(function (a, x) { return a + Math.max(0, (Number(x.gross) || 0) - (Number(x.tare) || 0)); }, 0));
-  var pctB = ld.maxBuckets ? Math.round(curB / ld.maxBuckets * 100) : 0;
-  var pctK = ld.maxKg ? Math.round(curNet / ld.maxKg * 100) : 0;
-  var pct = Math.max(pctB, pctK);
+  var cl = calcCurLoad();
+  var curB = cl.curB, curNet = cl.curNet, pct = cl.pct;
   var cls = pct >= 100 ? 'full' : (pct >= 80 ? 'warn' : '');
   var barCls = pct >= 100 ? 'r' : (pct >= 80 ? 'w' : '');
   var canUndo = ld.lastUnload && ld.lastUnload.driver === S.user.account && (Date.now() - ld.lastUnload.serverTs) < 30 * 60000;
-  var html = '<div class="vload ' + cls + '">' +
-    '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">' +
-    '<span>🚚 <b>' + h(ld.plate) + '</b> 車載：<b>' + curB + (ld.maxBuckets ? ' / ' + ld.maxBuckets : '') + ' 桶</b> · 淨重 <b>' + curNet.toFixed(1) + '</b>' + (ld.maxKg ? ' / ' + ld.maxKg : '') + ' kg' + (q.length ? ' <small>(含待補' + q.length + ')</small>' : '') + '</span>' +
-    (pct ? '<span class="pill ' + (pct >= 100 ? 'pr' : (pct >= 80 ? 'pw' : 'pg')) + '">' + pct + '%</span>' : '') + '</div>' +
-    ((ld.maxBuckets || ld.maxKg) ? '<div class="pbar ' + barCls + '" style="height:6px;margin:5px 0 2px"><i style="width:' + Math.min(100, pct) + '%"></i></div>' : '') +
-    (pct >= 100 ? '<div style="font-weight:800;margin-top:4px">🚨 車載已達上限！請先送抵去化場卸載清空</div>' : (pct >= 80 ? '<div style="font-weight:700;margin-top:4px">⚠️ 接近滿載，請評估前往去化場或通知內勤</div>' : '')) +
-    (pct >= 80 ? '<button type="button" class="btn w s" style="margin-top:6px;width:100%" onclick="openUnloadModal(false)">🏭 我已送抵去化場・清空車載</button>' : '') +
-    (ld.yesterdayUnclosed ? '<div style="margin-top:6px;padding-top:6px;border-top:1px dashed #cbd5e1;display:flex;justify-content:space-between;align-items:center;gap:6px"><span style="color:#9a3412">⚠️ 昨日(' + roc(ld.yesterdayUnclosed.date) + ')尚有 ' + ld.yesterdayUnclosed.buckets + ' 桶未登記清空</span><button type="button" class="btn s w" onclick="openUnloadModal(true)">補登清空</button></div>' : '') +
-    (canUndo ? '<div style="margin-top:4px;font-size:12px;color:var(--mu)">已於 ' + h(ld.lastUnload.time) + ' 清空 ' + ld.lastUnload.snapBuckets + ' 桶 <a href="javascript:void(0)" style="color:var(--r)" onclick="undoLastUnload(\'' + h(ld.lastUnload.id) + '\')">誤按復原</a></div>' : '') +
-    '</div>';
-  box.innerHTML = html;
+  if (cfgBox) {
+    cfgBox.innerHTML = '<div class="vload ' + cls + '" style="margin-bottom:0">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">' +
+      '<span>🚚 <b>' + h(ld.plate) + '</b> 車載：<b>' + curB + (ld.maxBuckets ? ' / ' + ld.maxBuckets : '') + ' 桶</b> · 淨重 <b>' + curNet.toFixed(1) + '</b>' + (ld.maxKg ? ' / ' + ld.maxKg : '') + ' kg' + (cl.qLen ? ' <small>(含待補' + cl.qLen + ')</small>' : '') + '</span>' +
+      (pct ? '<span class="pill ' + (pct >= 100 ? 'pr' : (pct >= 80 ? 'pw' : 'pg')) + '">' + pct + '%</span>' : '') + '</div>' +
+      ((ld.maxBuckets || ld.maxKg) ? '<div class="pbar ' + barCls + '" style="height:6px;margin:5px 0 2px"><i style="width:' + Math.min(100, pct) + '%"></i></div>' : '') +
+      (canUndo ? '<div style="margin-top:4px;font-size:12px;color:var(--mu)">已於 ' + h(ld.lastUnload.time) + ' 清空 ' + ld.lastUnload.snapBuckets + ' 桶 <a href="javascript:void(0)" style="color:var(--r)" onclick="undoLastUnload(\'' + h(ld.lastUnload.id) + '\')">誤按復原</a></div>' : '') +
+      '</div>';
+  }
+  if (box) {
+    if (pct >= 80 || ld.yesterdayUnclosed || canUndo) {
+      box.innerHTML = '<div class="vload ' + cls + '">' +
+        (pct >= 100 ? '<div style="font-weight:800">🚨 車載已達上限（' + curB + '桶 / ' + curNet.toFixed(1) + 'kg）！請先送抵去化場卸載清空</div>' : (pct >= 80 ? '<div style="font-weight:700">⚠️ 接近滿載（' + pct + '%），請評估前往去化場或通知內勤</div>' : '')) +
+        (pct >= 80 ? '<button type="button" class="btn w s" style="margin-top:6px;width:100%" onclick="openUnloadModal(false)">🏭 我已送抵去化場・清空車載</button>' : '') +
+        (ld.yesterdayUnclosed ? '<div style="' + (pct >= 80 ? 'margin-top:6px;padding-top:6px;border-top:1px dashed #cbd5e1;' : '') + 'display:flex;justify-content:space-between;align-items:center;gap:6px"><span style="color:#9a3412">⚠️ 昨日(' + roc(ld.yesterdayUnclosed.date) + ')尚有 ' + ld.yesterdayUnclosed.buckets + ' 桶未登記清空</span><button type="button" class="btn s w" onclick="openUnloadModal(true)">補登清空</button></div>' : '') +
+        (canUndo ? '<div style="margin-top:4px;font-size:12px;color:var(--mu)">已於 ' + h(ld.lastUnload.time) + ' 清空 ' + ld.lastUnload.snapBuckets + ' 桶 <a href="javascript:void(0)" style="color:var(--r)" onclick="undoLastUnload(\'' + h(ld.lastUnload.id) + '\')">誤按復原</a></div>' : '') +
+        '</div>';
+    } else {
+      box.innerHTML = '';
+    }
+  }
+  renderDrvBar();
 }
 function openUnloadModal(forYesterday) {
   if (!D.car) return toast('請先選擇車號', true);
