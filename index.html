@@ -1035,7 +1035,7 @@ function viewStatus() {
               ((x.backupCar || x.resolveNote) ? '<div style="font-size:12px;color:var(--g);margin-top:2px">內勤處置：' + (x.backupCar ? '備援車 <b>' + h(x.backupCar) + '</b>　' : '') + h(x.resolveNote) + '</div>' : '') +
               '</div><div style="display:flex;gap:6px;flex-wrap:wrap">' +
               (x.hasPhoto ? '<button class="btn s" data-iph="' + h(x.id) + '">📷 現場照</button>' : '') +
-              (!S.user.impersonating || S.user.impReadOnly === false ? '<button class="btn s a" data-ires="' + idx + '">🛠️ 更新處置</button>' : '') +
+              '<button class="btn s a" data-ires="' + idx + '"' + (S.user.impersonating && S.user.impReadOnly !== false ? ' disabled title="模擬檢視模式（唯讀）下不可操作"' : '') + '>🛠️ 更新處置</button>' +
               '</div></div>';
           }).join('') + '</div>';
         $('v-inc').querySelectorAll('button[data-iph]').forEach(function (b) {
