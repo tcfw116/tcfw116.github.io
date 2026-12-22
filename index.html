@@ -763,22 +763,25 @@ function openUnloadModal(forYesterday) {
   var y = forYesterday && ld.yesterdayUnclosed;
   var bCnt = y ? y.buckets : ld.currentBuckets;
   var nKg = y ? y.net : ld.currentNet;
-  var facs = ['外埔綠能生態園區', '文山廠', '后里廠', '其他去化場'];
+  var facs = (S.boot && S.boot.facilities && S.boot.facilities.length)
+    ? S.boot.facilities.map(function (f) { return f.name; })
+    : ['外埔綠能生態園區', '文山廠', '后里廠'];
+  var selFac = facs.length === 1 ? facs[0] : '';
   var m = modal('<div style="display:flex;justify-content:space-between;align-items:center"><b>🏭 ' + (forYesterday ? '補登昨日去化場卸載清空' : '送抵去化場・清空車載') + '</b><button class="btn s" onclick="closeModal()">關閉</button></div>' +
     '<div class="banner dr" style="margin:10px 0;font-size:13px">車號：<b>' + h(D.car) + '</b><br>本次將清空歸零：<b>' + bCnt + ' 桶（約 ' + Number(nKg || 0).toFixed(1) + ' kg）</b><br><small>※ 僅將車載計數器歸零並留存卸載紀錄，不會影響各校已上傳過磅明細。</small></div>' +
-    '<label>去化場／再利用廠（可點選或輸入）</label><div class="chips" id="ul-facs" style="flex-wrap:wrap;margin-bottom:6px">' +
-    facs.map(function (f) { return '<button type="button" data-f="' + h(f) + '">' + h(f) + '</button>'; }).join('') + '</div>' +
-    '<input id="ul-fac" placeholder="去化場名稱（選填）" style="width:100%;margin-bottom:8px">' +
+    '<label>去化場／再利用廠（請點選，必選）</label><div class="chips" id="ul-facs" style="flex-wrap:wrap;margin-bottom:8px">' +
+    facs.map(function (f) { return '<button type="button" data-f="' + h(f) + '"' + (selFac === f ? ' class="on"' : '') + '>' + h(f) + '</button>'; }).join('') + '</div>' +
     '<input id="ul-note" placeholder="備註（選填）" style="width:100%;margin-bottom:12px">' +
     '<div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" onclick="closeModal()">取消</button><button class="btn w" id="ul-go">確認已卸載並歸零</button></div>');
   m.querySelectorAll('#ul-facs button').forEach(function (b) {
-    b.onclick = function () { $('ul-fac').value = b.dataset.f; m.querySelectorAll('#ul-facs button').forEach(function (x) { x.classList.toggle('on', x === b); }); };
+    b.onclick = function () { selFac = b.dataset.f; m.querySelectorAll('#ul-facs button').forEach(function (x) { x.classList.toggle('on', x === b); }); };
   });
   $('ul-go').onclick = function () {
+    if (!selFac) return toast('請先點選去化場所', true);
     $('ul-go').disabled = true;
     call('addUnload', {
       clientId: uuid(), plate: D.car, forYesterday: !!forYesterday,
-      facility: $('ul-fac').value.trim(), note: $('ul-note').value.trim(),
+      facility: selFac, note: $('ul-note').value.trim(),
       lat: D.pos ? D.pos.lat : '', lng: D.pos ? D.pos.lng : ''
     }).then(function (r) {
       closeModal(); D.load = r.vehicleLoad; renderVehicleLoad(); toast('✅ 已登記卸載並清空車載');
@@ -1029,14 +1032,56 @@ function exportCsv() {
 function vmIsActive(v) { return v === true || v === 'TRUE'; }
 function viewVendorManage() {
   V.mTab = V.mTab || 'veh';
-  var sub = [['veh', '🚚 車輛管理'], ['rte', '🗺️ 路線安排'], ['drv', '👷 司機管理'], ['spec', '🪣 桶規／皮重']];
+  var sub = [['veh', '🚚 車輛管理'], ['rte', '🗺️ 路線安排'], ['drv', '👷 司機管理'], ['spec', '🪣 桶規／皮重'], ['fac', '🏭 去化場所']];
   $('main').innerHTML = '<div class="card" style="padding:10px 14px"><div class="row" style="gap:6px">' +
     sub.map(function (t) { return '<button class="btn ' + (V.mTab === t[0] ? 'p' : '') + '" data-mt="' + t[0] + '">' + t[1] + '</button>'; }).join('') +
     '</div></div><div id="vm-body"><div class="card">載入中…</div></div>';
   $('main').querySelectorAll('button[data-mt]').forEach(function (b) {
     b.onclick = function () { V.mTab = b.dataset.mt; viewVendorManage(); };
   });
-  ({ veh: vmRenderVehicles, rte: vmRenderRoutes, drv: vmRenderDrivers, spec: vmRenderSpecs })[V.mTab]();
+  ({ veh: vmRenderVehicles, rte: vmRenderRoutes, drv: vmRenderDrivers, spec: vmRenderSpecs, fac: vmRenderFacilities })[V.mTab]();
+}
+function vmRenderFacilities() {
+  call('listFacilities').then(function (rows) {
+    S.boot.facilities = rows.filter(function (f) { return f.active === 'TRUE'; });
+    var editId = '';
+    $('vm-body').innerHTML = '<div class="card"><h3>新增／編輯去化場所</h3>' +
+      '<div class="warnbar" style="margin-bottom:10px">司機卸載清空時僅能從此處啟用中的去化場所點選，不可自行手動輸入。建議以「停用」取代刪除，以利歷史紀錄與對帳完整。</div><div class="row">' +
+      '<div style="flex:1;min-width:160px"><label>去化場所名稱</label><input id="vf-name" placeholder="例：外埔綠能生態園區" style="width:100%"></div>' +
+      '<div><label>排序</label><input id="vf-sort" type="number" min="1" placeholder="選填" style="width:80px"></div>' +
+      '<div style="flex:1;min-width:140px"><label>備註</label><input id="vf-note" placeholder="例：堆肥／厭氧發酵" style="width:100%"></div>' +
+      '<div style="padding-bottom:6px"><label style="display:flex;align-items:center;gap:5px;margin:0;cursor:pointer"><input type="checkbox" id="vf-act" checked> 啟用</label></div>' +
+      '<button class="btn p" id="vf-save">💾 儲存場所</button><button class="btn" id="vf-rst">清除</button></div></div>' +
+      '<div class="card"><h3>去化場所清單（共 ' + rows.length + ' 處）</h3><div style="overflow:auto"><table class="t"><tr><th>排序</th><th>場所名稱</th><th>備註</th><th>狀態</th><th>最後異動</th><th>操作</th></tr>' +
+      (rows.map(function (f, idx) {
+        var on = f.active === 'TRUE';
+        return '<tr><td>' + h(f.sortOrder) + '</td><td><b>' + h(f.name) + '</b></td><td>' + h(f.note || '') + '</td><td>' +
+          (on ? '<span class="pill pg">啟用</span>' : '<span class="pill pr">停用</span>') + '</td><td style="font-size:12px">' + h(f.updatedAt) + '<br>' + h(f.updatedBy) + '</td><td style="white-space:nowrap">' +
+          '<button class="btn s" data-fe="' + idx + '">✏️ 編輯</button> <button class="btn s ' + (on ? 'd' : 'p') + '" data-ft="' + idx + '">' + (on ? '停用' : '啟用') + '</button></td></tr>';
+      }).join('') || '<tr><td colspan="6" style="color:var(--mu)">尚無去化場所</td></tr>') + '</table></div></div>';
+    $('vf-rst').onclick = function () {
+      editId = ''; $('vf-name').value = ''; $('vf-sort').value = ''; $('vf-note').value = ''; $('vf-act').checked = true;
+    };
+    var save = function (payload) {
+      call('saveFacility', payload).then(function () { toast('去化場所已儲存'); vmRenderFacilities(); }, function (e) { toast(msg(e), true); });
+    };
+    $('vf-save').onclick = function () {
+      save({ id: editId, name: $('vf-name').value, sortOrder: $('vf-sort').value, note: $('vf-note').value, active: $('vf-act').checked });
+    };
+    $('vm-body').querySelectorAll('button[data-fe]').forEach(function (b) {
+      b.onclick = function () {
+        var f = rows[Number(b.dataset.fe)];
+        editId = f.id; $('vf-name').value = f.name; $('vf-sort').value = f.sortOrder || ''; $('vf-note').value = f.note || ''; $('vf-act').checked = f.active === 'TRUE';
+        window.scrollTo(0, 0); $('vf-name').focus();
+      };
+    });
+    $('vm-body').querySelectorAll('button[data-ft]').forEach(function (b) {
+      b.onclick = function () {
+        var f = rows[Number(b.dataset.ft)], next = f.active !== 'TRUE';
+        save({ id: f.id, name: f.name, sortOrder: f.sortOrder, note: f.note, active: next });
+      };
+    });
+  }, function (e) { $('vm-body').innerHTML = '<div class="card">' + h(msg(e)) + '</div>'; });
 }
 function vmRenderSpecs() {
   call('listBucketSpecs').then(function (rows) {
