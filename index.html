@@ -1596,7 +1596,7 @@ function viewUnlock() {
 }
 function viewAccounts() {
   call('listAccounts').then(function (rows) {
-    $('main').innerHTML = '<div class="card"><h3>新增帳號</h3><div class="row"><div><label>帳號</label><input id="na" placeholder="ZR-13 或 6 碼學校代號"></div><div><label>名稱</label><input id="nn"></div><div><label>角色</label><select id="nr"><option>DRIVER</option><option>VENDOR_ADMIN</option><option>SCHOOL_VIEWER</option><option>GOV_ADMIN</option></select></div><button class="btn p" id="nb">建立</button><button class="btn a" id="pv">為已填代號學校批次建立帳號</button></div></div>' +
+    $('main').innerHTML = '<div class="card"><h3>新增帳號</h3><div class="row"><div><label>帳號</label><input id="na" placeholder="ZR-13 或 6 碼學校代號"></div><div><label>名稱</label><input id="nn"></div><div><label>角色</label><select id="nr"><option>DRIVER</option><option>VENDOR_ADMIN</option><option>SCHOOL_VIEWER</option><option>GOV_ADMIN</option></select></div><button class="btn p" id="nb">建立</button><button class="btn a" id="pv">為已填代號學校批次建立帳號</button><button class="btn w" id="rs-all-sch">🔑 全部學校密碼重設為 1234</button></div></div>' +
       '<div class="card"><h3>帳號清單</h3><div style="overflow:auto"><table class="t"><tr><th>帳號</th><th>角色</th><th>名稱</th><th>需改密碼</th><th>最近登入</th><th></th></tr>' +
       rows.map(function (a) {
         var canImp = a.role !== 'GOV_ADMIN' && a.active === 'TRUE';
@@ -1605,7 +1605,11 @@ function viewAccounts() {
       }).join('') + '</table></div></div>';
     var show = function (r) { modal('<b>' + h(r.account) + ' 初始密碼（僅顯示一次，請立即抄錄並安全交付）</b><div style="font-size:26px;font-weight:900;margin:14px 0;letter-spacing:2px">' + h(r.initialPassword) + '</div><button class="btn" onclick="closeModal();viewAccounts()">關閉</button>'); };
     $('nb').onclick = function () { call('createAccount', { account: $('na').value, name: $('nn').value, role: $('nr').value }).then(show, function (e) { toast(msg(e), true); }); };
-    $('pv').onclick = function () { call('provisionSchools').then(function (m) { toast('已建立 ' + m.length + ' 組學校帳號，初始密碼請至資料庫 InitialPasswords 工作表取得'); viewAccounts(); }, function (e) { toast(msg(e), true); }); };
+    $('pv').onclick = function () { call('provisionSchools').then(function (m) { toast('已建立 ' + m.length + ' 組學校帳號（初始密碼皆為 1234）'); viewAccounts(); }, function (e) { toast(msg(e), true); }); };
+    $('rs-all-sch').onclick = function () {
+      if (!confirm('確定將「所有學校帳號」的密碼全部重設為 1234（下次登入須強制改密碼）？')) return;
+      call('resetAllSchoolPasswords').then(function (r) { toast('已將 ' + r.count + ' 所學校密碼重設為 1234'); viewAccounts(); }, function (e) { toast(msg(e), true); });
+    };
     $('main').querySelectorAll('button[data-r]').forEach(function (b) { b.onclick = function () { if (confirm('重置 ' + b.dataset.r + ' 的密碼？')) call('resetPassword', { account: b.dataset.r }).then(show, function (e) { toast(msg(e), true); }); }; });
     $('main').querySelectorAll('button[data-imp]').forEach(function (b) {
       b.onclick = function () { startImpersonate(b.dataset.role, b.dataset.imp, b.dataset.role === 'SCHOOL_VIEWER' ? b.dataset.imp : ''); };
