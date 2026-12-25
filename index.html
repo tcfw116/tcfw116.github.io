@@ -358,7 +358,7 @@ function renderLogin() {
 function logout() { localStorage.removeItem('tcfw_tk'); sessionStorage.removeItem('tcfw_tk'); sessionStorage.removeItem('tcfw_imp_tk'); stopCam(); location.reload(); }
 function resetClientState() {
   stopCam();
-  D = { car: '', route: '', code: '', cap: 200, tare: 11.5, gross: '0', bucketNo: '01', records: [], stream: null, pos: null, busy: false, fileMode: false, load: null };
+  D = { car: '', route: '', code: '', cap: null, tare: 0, tareCustom: false, gross: '0', bucketNo: '01', records: [], stream: null, pos: null, busy: false, fileMode: false, load: null };
   V = { date: '', code: '', ym: '' };
   PHOTO.cache = {}; PHOTO.q = []; PHOTO.run = 0;
   closeModal();
@@ -502,7 +502,7 @@ function go(t) {
 /* =====================================================================
  * 司機端
  * ===================================================================== */
-var D = { car: '', route: '', code: '', cap: 200, tare: 11.5, gross: '0', bucketNo: '01', records: [], stream: null, pos: null, busy: false, fileMode: false };
+var D = { car: '', route: '', code: '', cap: null, tare: 0, tareCustom: false, gross: '0', bucketNo: '01', records: [], stream: null, pos: null, busy: false, fileMode: false };
 function stopCam() { if (D.stream) { D.stream.getTracks().forEach(function (t) { t.stop(); }); D.stream = null; } }
 var QM = [], QDB = null;   // 離線／背景上傳佇列：記憶體為準，IndexedDB 持久化（無法使用時退回 localStorage）
 function qOpen() {
@@ -599,7 +599,7 @@ function viewDriver() {
   $('sch').onchange = function () { D.code = this.value; renderDrvBar(); loadSchoolToday(); };
   $('gps-prompt-on').onchange = function () { localStorage.setItem('tcfw_gps_prompt', this.checked ? '1' : '0'); };
   $('bno').oninput = function () { D.bucketNo = this.value; renderCalc(); };
-  $('tare').oninput = function () { D.tare = parseFloat(this.value) || 0; renderCalc(); };
+  $('tare').oninput = function () { D.tare = parseFloat(this.value) || 0; D.tareCustom = true; renderCalc(); };
   document.querySelectorAll('.pad button[data-k]').forEach(function (b) {
     if (b.dataset.k === '⌫') {
       var tmr = null, held = false;
@@ -672,11 +672,13 @@ function driverSpecs() {
   var s = S.boot && S.boot.bucketSpecs;
   return (s && s.length) ? s : [{ cap: 200, label: '200L', tare: 11.5 }, { cap: 120, label: '120L', tare: 7.2 }, { cap: 60, label: '60L', tare: 4.5 }];
 }
-function renderChips() {
+function renderChips(forceSync) {
   var specs = driverSpecs();
-  if (!specs.some(function (s) { return s.cap === D.cap; })) { D.cap = specs[0].cap; D.tare = specs[0].tare; }
+  var cur = specs.filter(function (s) { return s.cap === D.cap; })[0];
+  if (!cur) { cur = specs[0]; D.cap = cur.cap; D.tare = cur.tare; D.tareCustom = false; }
+  else if (forceSync || !D.tareCustom) { D.tare = cur.tare; if (forceSync) D.tareCustom = false; }
   $('chips').innerHTML = specs.map(function (s) { return '<button data-c="' + s.cap + '" data-t="' + s.tare + '" class="' + (D.cap === s.cap ? 'on' : '') + '">' + h(s.label || (s.cap + 'L')) + '<br>' + s.tare + 'kg</button>'; }).join('');
-  $('chips').querySelectorAll('button').forEach(function (b) { b.onclick = function () { D.cap = Number(b.dataset.c); D.tare = Number(b.dataset.t); $('tare').value = D.tare; renderChips(); renderCalc(); }; });
+  $('chips').querySelectorAll('button').forEach(function (b) { b.onclick = function () { D.cap = Number(b.dataset.c); D.tare = Number(b.dataset.t); D.tareCustom = false; $('tare').value = D.tare; renderChips(); renderCalc(); }; });
   $('tare').value = D.tare;
 }
 /** 偵測廠商內勤調整桶規後，司機端自動重新載入 */
@@ -685,7 +687,7 @@ function checkSpecVer(v) {
   D._specBusy = 1;
   call('bootstrap').then(function (b) {
     S.boot.bucketSpecs = b.bucketSpecs; S.boot.specVersion = b.specVersion;
-    if ($('chips')) { renderChips(); renderCalc(); toast('桶規資料已由廠商更新'); }
+    if ($('chips')) { renderChips(true); renderCalc(); toast('桶規資料已由廠商更新'); }
     D._specBusy = 0;
   }, function () { D._specBusy = 0; });
 }
