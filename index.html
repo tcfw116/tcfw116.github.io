@@ -596,7 +596,9 @@ function viewDriver() {
   $('drv-opt-btn').onclick = function () { var o = $('drv-opt'); o.style.display = o.style.display === 'none' ? 'block' : 'none'; };
   $('lst-btn').onclick = function () { var w = $('lst-wrap'); w.style.display = w.style.display === 'none' ? 'block' : 'none'; };
   $('car').onchange = function () { D.car = this.value; if (!isImp) localStorage.setItem('tcfw_car', D.car); renderDrvBar(); loadVehicleLoad(); };
-  $('sch').onchange = function () { D.code = this.value; renderDrvBar(); loadSchoolToday(); };
+  $('sch').onfocus = function () { D._schBusy = true; };
+  $('sch').onblur = function () { D._schBusy = false; };
+  $('sch').onchange = function () { D._schBusy = false; D.code = this.value; renderDrvBar(); loadSchoolToday(); };
   $('gps-prompt-on').onchange = function () { localStorage.setItem('tcfw_gps_prompt', this.checked ? '1' : '0'); };
   $('bno').oninput = function () { D.bucketNo = this.value; renderCalc(); };
   $('tare').oninput = function () { D.tare = parseFloat(this.value) || 0; D.tareCustom = true; renderCalc(); };
@@ -705,12 +707,22 @@ function renderSchoolOpts(forcePick) {
     keep = list[0] ? list[0].schoolCode : '';
     if (keep && keep !== D.code) { D.code = keep; loadSchoolToday(); }
   }
-  $('sch').innerHTML = list.map(function (s) {
-    var dd = s._d != null ? '（' + (s._d < 1000 ? Math.round(s._d) + 'm' : (s._d / 1000).toFixed(1) + 'km') + '）' : '';
-    var rc = s.routeCode ? s.routeCode + '｜' : '';
-    return '<option value="' + s.schoolCode + '"' + (s.schoolCode === keep ? ' selected' : '') + '>' + rc + s.zone + ' ' + h(s.short) + dd + '</option>';
-  }).join('');
-  if (!D.route && D.pos && list.length && !D._picked) { D._picked = 1; if (list[0]._d != null && list[0]._d < 300 && list[0].schoolCode !== D.code) { D.code = list[0].schoolCode; $('sch').value = D.code; loadSchoolToday(); } }
+  var sel = $('sch');
+  var picking = sel && (document.activeElement === sel || D._schBusy);
+  var nowMs = Date.now();
+  if (sel && (forcePick || !sel.options.length || (!picking && (!D._optTs || (nowMs - D._optTs) >= 15000)))) {
+    var html = list.map(function (s) {
+      var dd = s._d != null ? '（' + (s._d < 1000 ? (Math.round(s._d / 10) * 10) + 'm' : (s._d / 1000).toFixed(1) + 'km') + '）' : '';
+      var rc = s.routeCode ? s.routeCode + '｜' : '';
+      return '<option value="' + s.schoolCode + '"' + (s.schoolCode === keep ? ' selected' : '') + '>' + rc + s.zone + ' ' + h(s.short) + dd + '</option>';
+    }).join('');
+    if (html !== D._optHtml) {
+      sel.innerHTML = html;
+      D._optHtml = html;
+    }
+    D._optTs = nowMs;
+  }
+  if (!D.route && D.pos && list.length && !D._picked) { D._picked = 1; if (list[0]._d != null && list[0]._d < 300 && list[0].schoolCode !== D.code) { D.code = list[0].schoolCode; if (sel) sel.value = D.code; loadSchoolToday(); } }
   renderDrvBar();
   return list;
 }
