@@ -72,6 +72,8 @@ table.t{width:100%;border-collapse:collapse;font-size:calc(13px * var(--fs))}tab
 .rt-self{background:var(--gl)!important}.rt-self td:first-child{border-left:4px solid var(--g)}
 .rt-cards{display:none}
 @media(max-width:760px){.rt-tbl{display:none}.rt-cards{display:block}}
+.lv-t th,.lv-t td{white-space:nowrap}
+@media(max-width:640px){.lv-t{font-size:calc(12px * var(--fs))!important}.lv-t th,.lv-t td{padding:5px 6px!important}.lv-t .pill{padding:1px 6px;font-size:calc(11px * var(--fs))}}
 .rt-item{display:flex;gap:10px;padding:10px;border:1px solid var(--bd);border-radius:10px;margin-bottom:8px;background:#fff;align-items:center}
 .rt-item.self{background:var(--gl);border-color:var(--g);border-width:2px}
 .rt-dot{width:24px;height:24px;border-radius:99px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:900;flex-shrink:0}
@@ -2120,15 +2122,12 @@ function renderPublicLive() {
           selfMsg = '⏳ 本校（' + h(self.short) + '，站序 ' + h(self.routeCode || '—') + '）第 <b>' + (selfIdx + 1) + '</b> 站・待清運（前方尚有 ' + aheadPend + ' 校待清運）';
         }
       }
-      var routeTabs = (r.routes || []).map(function (rt) {
-        return '<button type="button" class="btn ' + (rt.route === r.route ? 'p' : '') + '" data-lrt="' + h(rt.route) + '">' + h(rt.route) + ' <small>(' + rt.finished + '/' + rt.total + ')</small></button>';
+      var routeOpts = (r.routes || []).map(function (rt) {
+        return '<option value="' + h(rt.route) + '"' + (rt.route === r.route ? ' selected' : '') + '>' + h(rt.route) + '</option>';
       }).join('');
-      var carHtml = (r.cars && r.cars.length)
-        ? r.cars.map(function (c) { return '<span class="pill pb">🚚 ' + h(c) + '</span>'; }).join(' ')
-        : '<span class="pill" style="background:#f1f5f9;color:#475569">今日尚無車輛回報</span>';
       var incHtml = (r.routeIncidents && r.routeIncidents.length) ? r.routeIncidents.map(function (inc) {
         var stTxt = inc.status === 'DISPATCHED' ? ('備援調度中' + (inc.backupCar ? '（備援車 ' + h(inc.backupCar) + '）' : '')) : '廠商調度處理中';
-        return '<div class="banner bad" style="margin:8px 0 0;padding:8px 12px;font-size:13px">⚠️ 本路線車輛（' + h(inc.car || '—') + '）' + h(inc.time) + ' 通報【' + h(inc.label) + '】｜' + stTxt + (inc.resolveNote ? '：' + h(inc.resolveNote) : '') + '</div>';
+        return '<div class="banner bad" style="margin:0 0 10px;padding:8px 12px;font-size:13px">⚠️ 本路線車輛（' + h(inc.car || '—') + '）' + h(inc.time) + ' 通報【' + h(inc.label) + '】｜' + stTxt + (inc.resolveNote ? '：' + h(inc.resolveNote) : '') + '</div>';
       }).join('') : '';
       var statePill = function (s) {
         if (s.state === 'DONE') return '<span class="pill pg">已收運</span>';
@@ -2136,48 +2135,28 @@ function renderPublicLive() {
         if (s.state === 'INCIDENT') return '<span class="pill pw">⚠️ ' + h(s.incidentLabel || '異常') + '</span>';
         return '<span class="pill" style="background:#f1f5f9;color:#64748b">待清運</span>';
       };
-      var autoTip = liveInWindow() ? '🟢 12:00～20:00 每 90 秒自動更新' : '⏸️ 非清運時段暫停自動更新（可手動整理）';
-      $('lv').innerHTML = '<div class="card" style="padding:10px 14px"><div class="row" style="gap:6px;justify-content:space-between;align-items:center">' +
-        '<div class="row" style="gap:6px">' + routeTabs + '</div>' +
-        '<div style="display:flex;align-items:center;gap:6px"><label style="margin:0">📍 標記本校</label><select id="lv-self"><option value="">（不指定）</option>' +
+      $('lv').innerHTML = '<div class="card" style="padding:10px 12px"><div class="row" style="gap:8px;justify-content:space-between;align-items:center">' +
+        '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">' +
+        '<div style="display:flex;align-items:center;gap:5px"><label style="margin:0;white-space:nowrap">路線</label><select id="lv-rt">' + routeOpts + '</select></div>' +
+        '<div style="display:flex;align-items:center;gap:5px"><label style="margin:0;white-space:nowrap">📍 本校</label><select id="lv-self"><option value="">（不指定）</option>' +
         (r.schools || []).map(function (s) { return '<option value="' + h(s.schoolCode) + '"' + (s.isSelf ? ' selected' : '') + '>' + h(s.routeCode || '') + ' ' + h(s.short) + '</option>'; }).join('') +
-        '</select></div></div></div>' +
-        '<div class="card">' +
-        '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px">' +
-        '<div><b style="font-size:16px">🚚 ' + h(r.route) + ' 今日清運進度</b> <span style="font-size:12px;color:var(--mu)">（' + roc(r.date) + '｜更新 ' + h(r.updatedAt) + '）</span></div>' +
-        '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="font-size:12px;color:var(--mu)">' + autoTip + '</span><button class="btn s p" id="lv-ref">🔄 重新整理</button></div></div>' +
-        '<div style="margin-top:8px">' + carHtml + '</div>' + incHtml +
-        '<div style="margin-top:10px;display:flex;flex-wrap:wrap;align-items:center;gap:8px">' +
-        '<b>總進度：' + finished + ' / ' + sum.total + ' 校（' + pct + '%）</b>' +
-        '<span class="pill pg">已收運 ' + sum.done + '</span><span class="pill pb">停餐 ' + sum.zero + '</span><span class="pill" style="background:#f1f5f9;color:#475569">待清運 ' + sum.pending + '</span></div>' +
-        '<div class="pbar"><i style="width:' + pct + '%"></i></div>' +
-        (selfMsg ? '<div class="banner ' + (self && (self.state === 'PENDING' || self.state === 'INCIDENT') ? 'dr' : 'ok') + '" style="margin:8px 0 0;padding:8px 12px;font-size:13px">' + selfMsg + '</div>' : '') +
+        '</select></div></div>' +
+        '<div style="display:flex;align-items:center;gap:6px"><span style="font-size:12px;color:var(--mu);white-space:nowrap">' + roc(r.date) + ' ' + h(r.updatedAt) + '</span><button class="btn s p" id="lv-ref">🔄 更新</button></div>' +
         '</div>' +
-        '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><h3 style="margin:0">同路線學校清單（共 ' + (r.schools ? r.schools.length : 0) + ' 校）</h3>' +
-        (self ? '<button class="btn s rt-cards" id="lv-loc">🎯 捲動至本校</button>' : '') + '</div>' +
-        '<div class="rt-tbl" style="overflow:auto"><table class="t"><tr><th>站序</th><th>學校</th><th>去化情形</th><th>完成時間</th></tr>' +
+        (selfMsg ? '<div class="banner ' + (self && (self.state === 'PENDING' || self.state === 'INCIDENT') ? 'dr' : 'ok') + '" style="margin:8px 0 0;padding:7px 10px;font-size:13px">' + selfMsg + '</div>' : '') +
+        '</div>' + incHtml +
+        '<div class="card" style="padding:10px 12px"><div style="overflow-x:auto"><table class="t lv-t"><tr><th>站序</th><th>學校</th><th>去化情形</th><th>完成時間</th></tr>' +
         ((r.schools || []).map(function (s) {
-          return '<tr class="' + (s.isSelf ? 'rt-self' : '') + '"><td><b>' + h(s.routeCode || '—') + '</b></td><td>' + h(s.short) + (s.isSelf ? ' <span class="pill pg">📍 本校</span>' : '') + '</td><td>' + statePill(s) + '</td><td>' + (s.time ? '<b>' + h(s.time) + '</b>' : '—') + '</td></tr>';
-        }).join('') || '<tr><td colspan="4" style="color:var(--mu)">無學校資料</td></tr>') + '</table></div>' +
-        '<div class="rt-cards">' +
-        ((r.schools || []).map(function (s) {
-          var dotCls = s.state === 'DONE' ? 'done' : (s.state === 'ZERO' ? 'zero' : (s.state === 'INCIDENT' ? 'warn' : 'pend'));
-          var dotTxt = s.state === 'DONE' ? '✓' : (s.state === 'ZERO' ? '○' : (s.state === 'INCIDENT' ? '!' : '·'));
-          return '<div class="rt-item ' + (s.isSelf ? 'self' : '') + '" ' + (s.isSelf ? 'id="lv-self-card"' : '') + '>' +
-            '<div class="rt-dot ' + dotCls + '">' + dotTxt + '</div>' +
-            '<div style="flex:1"><div><b>' + h(s.routeCode || '—') + '</b> ' + h(s.short) + (s.isSelf ? ' <span class="pill pg">📍 本校</span>' : '') + '</div>' +
-            '<div style="margin-top:4px;font-size:12px">' + statePill(s) + ' <span style="margin-left:6px;color:var(--tx)">' + (s.time ? (s.state === 'INCIDENT' ? '通報時間 ' : '完成時間 ') + '<b>' + h(s.time) + '</b>' : '尚未清運') + '</span></div></div></div>';
-        }).join('') || '<div style="color:var(--mu)">無學校資料</div>') + '</div></div>' +
-        '<div style="font-size:12px;color:var(--mu);text-align:center">※ 本頁為免登入公開行車動態，僅顯示今日清運進度；如需查驗重量明細與過磅照片請點右上角「🔐 帳密登入」。</div>';
-      $('lv').querySelectorAll('button[data-lrt]').forEach(function (b) {
-        b.onclick = function () {
-          LIVE.route = b.dataset.lrt;
-          LIVE.schoolCode = '';
-          localStorage.removeItem('tcfw_live_s');
-          syncLiveUrl();
-          loadLive(false);
-        };
-      });
+          return '<tr class="' + (s.isSelf ? 'rt-self' : '') + '"><td><b>' + h(s.routeCode || '—') + '</b></td><td>' + h(s.short) + (s.isSelf ? ' <span class="pill pg">本校</span>' : '') + '</td><td>' + statePill(s) + '</td><td>' + (s.time ? '<b>' + h(s.time) + '</b>' : '—') + '</td></tr>';
+        }).join('') || '<tr><td colspan="4" style="color:var(--mu)">無學校資料</td></tr>') + '</table></div></div>' +
+        '<div style="font-size:12px;color:var(--mu);text-align:center">※ 本頁為免登入公開行車動態（12:00～20:00 每 90 秒自動更新）；查驗重量與照片請點右上角「🔐 帳密登入」。</div>';
+      if ($('lv-rt')) $('lv-rt').onchange = function () {
+        LIVE.route = this.value;
+        LIVE.schoolCode = '';
+        localStorage.removeItem('tcfw_live_s');
+        syncLiveUrl();
+        loadLive(false);
+      };
       if ($('lv-self')) $('lv-self').onchange = function () {
         LIVE.schoolCode = this.value;
         if (LIVE.schoolCode) localStorage.setItem('tcfw_live_s', LIVE.schoolCode);
@@ -2186,7 +2165,6 @@ function renderPublicLive() {
         loadLive(false);
       };
       if ($('lv-ref')) $('lv-ref').onclick = function () { loadLive(false); };
-      if ($('lv-loc')) $('lv-loc').onclick = function () { var el = $('lv-self-card'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
       scheduleNext();
     }, function (e) {
       if ($('lv')) $('lv').innerHTML = '<div class="card"><div class="banner bad">' + h(msg(e)) + '</div><button class="btn p" onclick="renderPublicLive()">重新載入</button></div>';
