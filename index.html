@@ -21,6 +21,8 @@ body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft
 .btn.p{background:var(--g);color:#fff;border-color:var(--g)}.btn.a{background:var(--b);color:#fff;border-color:var(--b)}
 .btn.w{background:var(--w);color:#fff;border-color:var(--w)}.btn.d{background:var(--r);color:#fff;border-color:var(--r)}
 .btn.s{padding:4px 9px;font-size:calc(12px * var(--fs))}.btn:disabled{opacity:.5;cursor:not-allowed}
+.top-r{display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap}
+.btn.ic{width:34px;height:30px;padding:0;display:inline-flex;align-items:center;justify-content:center;font-size:13px;line-height:1;flex-shrink:0}
 input,select{font:inherit;padding:7px 9px;border:1px solid var(--bd2);border-radius:8px;background:var(--card);color:var(--tx);max-width:100%}
 label{font-size:calc(12px * var(--fs));font-weight:700;color:var(--mu);display:block;margin-bottom:3px}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
@@ -135,7 +137,7 @@ var ROLE_NAME = { DRIVER: '清運司機', VENDOR_ADMIN: '廠商內勤', SCHOOL_V
 
 /* ---------- 工具 ---------- */
 function $(i) { return document.getElementById(i); }
-var FS_STEPS = [1, 1.15, 1.3], FS_LBL = { '1': '字', '1.15': '字+', '1.3': '字++' }, FS_NAME = { '1': '標準', '1.15': '較大', '1.3': '特大' };
+var FS_STEPS = [1, 1.15, 1.3], FS_LBL = { '1': 'A', '1.15': 'A+', '1.3': 'A++' }, FS_NAME = { '1': '標準', '1.15': '較大', '1.3': '特大' };
 function applyPrefs() {
   var dk = localStorage.getItem('tcfw_theme') === 'dark';
   document.body.classList.toggle('dark', dk);
@@ -425,13 +427,14 @@ function shell() {
   var u = S.user;
   var impW = !!(u.impersonating && u.impReadOnly === false);
   var impBar = u.impersonating ? ('<div class="impbar' + (impW ? ' w' : '') + '"><span>🎭 模擬模式（' + (impW ? '可操作｜所有異動將以「機關代操作：' + h(u.realActor) + '」實名留痕' : '嚴格唯讀') + '）｜原身分：' + h(u.realActor) + ' → 目前模擬：【' + h(ROLE_NAME[u.role]) + '】' + h(u.name) + '（' + h(u.account) + '）' + (impW && u.impReason ? '｜事由：' + h(u.impReason) : '') + '</span><button class="btn d s" onclick="exitImpersonate()">✕ 結束模擬</button></div>') : '';
-  var rightBtns = '<span id="clk" style="margin-right:8px;font-size:12px"></span>' +
-    '<button class="btn s" id="fs-btn" style="margin-right:4px" title="切換字體大小" onclick="cycleFontSize()">字</button>' +
-    '<button class="btn s" id="theme-btn" style="margin-right:6px" title="切換日／夜模式" onclick="toggleTheme()">🌙</button>' +
-    ((!u.impersonating && u.role === 'GOV_ADMIN') ? '<button class="btn w s" style="margin-right:6px" onclick="openImpersonateModal()">🎭 模擬身份</button>' : '') +
-    (u.impersonating ? '' : '<button class="btn s" style="margin-right:4px" onclick="openAccountModal()">' + (u.role === 'SCHOOL_VIEWER' ? '🔑 密碼／信箱' : '🔑 改密碼') + '</button><button class="btn s" onclick="logout()">登出</button>');
+  var rightBtns = '<span id="clk" style="margin-right:4px;font-size:12px"></span>' +
+    '<button class="btn s ic" id="fs-btn" title="切換字體大小" onclick="cycleFontSize()">A</button>' +
+    '<button class="btn s ic" id="theme-btn" title="切換日／夜模式" onclick="toggleTheme()">🌙</button>' +
+    (u.impersonating ? '' : '<button class="btn s ic" title="' + (u.role === 'SCHOOL_VIEWER' ? '帳號設定（密碼／聯絡信箱）' : '修改密碼') + '" onclick="openAccountModal()">⚙️</button>') +
+    ((!u.impersonating && u.role === 'GOV_ADMIN') ? '<button class="btn w s" onclick="openImpersonateModal()">🎭 模擬身份</button>' : '') +
+    (u.impersonating ? '' : '<button class="btn s" style="height:30px;padding:0 10px" onclick="logout()">登出</button>');
   $('app').innerHTML = impBar + '<div class="top"><div><b>♻️ TCFW-116 廚餘查驗</b> <small>｜' + h(ROLE_NAME[u.role]) + '：' + h(u.name) + '（' + h(u.account) + '）</small></div>' +
-    '<div>' + rightBtns + '</div></div>' +
+    '<div class="top-r">' + rightBtns + '</div></div>' +
     '<div class="nav" id="nav"></div><div class="wrap" id="main"></div>';
   applyPrefs();
   if (S.clkTimer) clearInterval(S.clkTimer);
