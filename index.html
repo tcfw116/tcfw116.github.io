@@ -358,19 +358,27 @@ function notifyAheadOpts(sel) {
     '<option value="1"' + (sel === '1' ? ' selected' : '') + '>前 1 校開始清運時提醒（適合山／海線）</option>' +
     '<option value="2"' + (sel === '2' ? ' selected' : '') + '>前 2 校開始清運時提醒（適合市區／屯區）</option>';
 }
+function notifySpamTip(id, val) {
+  var show = (String(val || '0') === '1' || String(val || '0') === '2');
+  return '<div id="' + id + '" style="display:' + (show ? 'block' : 'none') + ';margin-top:6px;margin-bottom:10px;padding:7px 10px;border-radius:8px;background:var(--bl);color:var(--tx);font-size:12px;line-height:1.55">💡 提醒信將由「<b>TCFW-116 廚餘清運查驗系統</b>」寄發；首次收信如落入垃圾郵件匣，請點選「<b>這不是垃圾郵件</b>」或將寄件者加入聯絡人，後續即可正常收信。</div>';
+}
 function renderChangePwd() {
   var isDrv = S.user && S.user.role === 'DRIVER';
   var isSch = S.user && S.user.role === 'SCHOOL_VIEWER';
   var ruleHint = isDrv ? '新密碼（4 至 8 位數純數字）' : '新密碼（至少 8 碼，含英文字母與數字）';
   var emailHtml = isSch
     ? '<label>承辦人聯絡 Email（供日後系統公告與履約通知使用）</label><input id="em" type="email" placeholder="例：xxx@tc.edu.tw" value="' + h((S.user && S.user.email) || '') + '" style="width:100%;margin-bottom:10px">' +
-      '<label>🔔 到校前 Email 提醒（選填，登入後可於右上角 ⚙️ 調整）</label><select id="na-sel" style="width:100%;margin-bottom:10px">' + notifyAheadOpts(S.user && S.user.notifyAhead) + '</select>'
+      '<label>🔔 到校前 Email 提醒（選填，登入後可於右上角 ⚙️ 調整）</label><select id="na-sel" style="width:100%;margin-bottom:6px">' + notifyAheadOpts(S.user && S.user.notifyAhead) + '</select>' +
+      notifySpamTip('na-tip', S.user && S.user.notifyAhead)
     : '';
   $('app').innerHTML = '<div class="login"><div class="card"><h3>🔑 首次登入請修改密碼</h3>' +
     emailHtml +
     '<label>' + ruleHint + '</label><div style="margin-bottom:10px">' + pwField('np', isDrv ? '請輸入 4~8 位數字' : '') + '</div>' +
     '<label>再次輸入新密碼</label><div style="margin-bottom:14px">' + pwField('np2', '') + '</div>' +
     '<button class="btn p" style="width:100%;padding:11px" id="cp">確認修改</button></div></div>';
+  if (isSch && $('na-sel')) {
+    $('na-sel').onchange = function () { $('na-tip').style.display = (this.value === '1' || this.value === '2') ? 'block' : 'none'; };
+  }
   if (isDrv) { $('np').inputMode = 'numeric'; $('np2').inputMode = 'numeric'; $('np').maxLength = 8; $('np2').maxLength = 8; }
   $('cp').onclick = function () {
     var payload = { newPassword: $('np').value };
@@ -401,7 +409,8 @@ function openAccountModal() {
       '<div style="font-size:12px;color:var(--mu);margin-bottom:6px">供立約機關發送通知與到校前提醒；職務交接時可隨時於此更新。</div>' +
       '<label>承辦人聯絡 Email</label><input id="am-em" type="email" placeholder="例：xxx@tc.edu.tw" value="' + h(u.email || '') + '" style="width:100%;margin-bottom:8px">' +
       '<label>🔔 到校前 Email 提醒（輔助性質，每校每日限 1 封）</label>' +
-      '<div style="display:flex;gap:8px;flex-wrap:wrap"><select id="am-na" style="flex:1;min-width:180px">' + notifyAheadOpts(u.notifyAhead) + '</select><button type="button" class="btn a" id="am-em-go">儲存通知設定</button></div></div>'
+      '<div style="display:flex;gap:8px;flex-wrap:wrap"><select id="am-na" style="flex:1;min-width:180px">' + notifyAheadOpts(u.notifyAhead) + '</select><button type="button" class="btn a" id="am-em-go">儲存通知設定</button></div>' +
+      notifySpamTip('am-na-tip', u.notifyAhead) + '</div>'
     : '';
   modal('<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b>' + (isSch ? '⚙️ 帳號密碼與通知設定' : '⚙️ 修改登入密碼') + '</b><button class="btn s" onclick="closeModal()">關閉</button></div>' +
     emailBlock +
@@ -412,6 +421,7 @@ function openAccountModal() {
     '<div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" onclick="closeModal()">取消</button><button class="btn p" id="am-pw-go">確認修改密碼</button></div>');
   if (isDrv) { ['am-cur', 'am-np', 'am-np2'].forEach(function (id) { $(id).inputMode = 'numeric'; $(id).maxLength = 8; }); }
   if (isSch && $('am-em-go')) {
+    if ($('am-na')) $('am-na').onchange = function () { $('am-na-tip').style.display = (this.value === '1' || this.value === '2') ? 'block' : 'none'; };
     $('am-em-go').onclick = function () {
       var em = $('am-em').value.trim();
       if (!em || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) return toast('請填寫正確的聯絡 Email', true);
