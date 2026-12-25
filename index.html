@@ -352,12 +352,19 @@ function openForgotModal() {
     '<div style="font-size:12px;color:var(--mu)">※ 若連續輸入錯誤達 5 次將暫時鎖定 15 分鐘；由管理員重置密碼後會同步解除鎖定。</div>' +
     '</div><div style="margin-top:12px;text-align:right"><button class="btn p" onclick="closeModal()">我知道了</button></div>');
 }
+function notifyAheadOpts(sel) {
+  sel = String(sel || '0');
+  return '<option value="0"' + (sel === '0' ? ' selected' : '') + '>關閉（不寄送）</option>' +
+    '<option value="1"' + (sel === '1' ? ' selected' : '') + '>前 1 校開始清運時提醒（適合山／海線）</option>' +
+    '<option value="2"' + (sel === '2' ? ' selected' : '') + '>前 2 校開始清運時提醒（適合市區／屯區）</option>';
+}
 function renderChangePwd() {
   var isDrv = S.user && S.user.role === 'DRIVER';
   var isSch = S.user && S.user.role === 'SCHOOL_VIEWER';
   var ruleHint = isDrv ? '新密碼（4 至 8 位數純數字）' : '新密碼（至少 8 碼，含英文字母與數字）';
   var emailHtml = isSch
-    ? '<label>承辦人聯絡 Email（供日後系統公告與履約通知使用）</label><input id="em" type="email" placeholder="例：xxx@tc.edu.tw" value="' + h((S.user && S.user.email) || '') + '" style="width:100%;margin-bottom:10px">'
+    ? '<label>承辦人聯絡 Email（供日後系統公告與履約通知使用）</label><input id="em" type="email" placeholder="例：xxx@tc.edu.tw" value="' + h((S.user && S.user.email) || '') + '" style="width:100%;margin-bottom:10px">' +
+      '<label>🔔 到校前 Email 提醒（選填，登入後可於右上角 ⚙️ 調整）</label><select id="na-sel" style="width:100%;margin-bottom:10px">' + notifyAheadOpts(S.user && S.user.notifyAhead) + '</select>'
     : '';
   $('app').innerHTML = '<div class="login"><div class="card"><h3>🔑 首次登入請修改密碼</h3>' +
     emailHtml +
@@ -371,12 +378,14 @@ function renderChangePwd() {
       var em = $('em').value.trim();
       if (!em || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) return toast('請填寫正確的承辦人聯絡 Email', true);
       payload.email = em;
+      payload.notifyAhead = $('na-sel').value;
     }
     if ($('np').value !== $('np2').value) return toast('兩次輸入不一致', true);
     $('cp').disabled = true;
     call('changePassword', payload).then(function (r) {
       if (r && r.token) { S.token = r.token; (S.user.role === 'DRIVER' ? localStorage : sessionStorage).setItem('tcfw_tk', r.token); }
       if (r && r.email !== undefined) S.user.email = r.email;
+      if (r && r.notifyAhead !== undefined) S.user.notifyAhead = r.notifyAhead;
       S.user.mustChange = false; toast('密碼已修改'); afterLogin();
     }, function (e) { $('cp').disabled = false; toast(msg(e), true); });
   };
@@ -388,11 +397,13 @@ function openAccountModal() {
   var ruleHint = isDrv ? '新密碼（4 至 8 位數純數字）' : '新密碼（至少 8 碼，含英文字母與數字）';
   var emailBlock = isSch
     ? '<div style="padding-bottom:12px;margin-bottom:12px;border-bottom:1px dashed var(--bd)">' +
-      '<div style="font-weight:800;margin-bottom:6px">📧 承辦人聯絡 Email</div>' +
-      '<div style="font-size:12px;color:var(--mu);margin-bottom:6px">供立約機關發送系統公告與履約通知；職務交接時可隨時於此更新。</div>' +
-      '<div style="display:flex;gap:8px"><input id="am-em" type="email" placeholder="例：xxx@tc.edu.tw" value="' + h(u.email || '') + '" style="flex:1"><button type="button" class="btn a" id="am-em-go">儲存信箱</button></div></div>'
+      '<div style="font-weight:800;margin-bottom:6px">📧 聯絡信箱與到校前提醒</div>' +
+      '<div style="font-size:12px;color:var(--mu);margin-bottom:6px">供立約機關發送通知與到校前提醒；職務交接時可隨時於此更新。</div>' +
+      '<label>承辦人聯絡 Email</label><input id="am-em" type="email" placeholder="例：xxx@tc.edu.tw" value="' + h(u.email || '') + '" style="width:100%;margin-bottom:8px">' +
+      '<label>🔔 到校前 Email 提醒（輔助性質，每校每日限 1 封）</label>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap"><select id="am-na" style="flex:1;min-width:180px">' + notifyAheadOpts(u.notifyAhead) + '</select><button type="button" class="btn a" id="am-em-go">儲存通知設定</button></div></div>'
     : '';
-  modal('<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b>' + (isSch ? '🔑 帳號密碼與聯絡信箱' : '🔑 修改登入密碼') + '</b><button class="btn s" onclick="closeModal()">關閉</button></div>' +
+  modal('<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b>' + (isSch ? '⚙️ 帳號密碼與通知設定' : '⚙️ 修改登入密碼') + '</b><button class="btn s" onclick="closeModal()">關閉</button></div>' +
     emailBlock +
     '<div style="font-weight:800;margin-bottom:6px">🔑 修改登入密碼</div>' +
     '<label>目前密碼</label><div style="margin-bottom:8px">' + pwField('am-cur', '請輸入目前使用的密碼') + '</div>' +
@@ -405,10 +416,11 @@ function openAccountModal() {
       var em = $('am-em').value.trim();
       if (!em || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) return toast('請填寫正確的聯絡 Email', true);
       $('am-em-go').disabled = true;
-      call('updateEmail', { email: em }).then(function (r) {
+      call('updateEmail', { email: em, notifyAhead: $('am-na').value }).then(function (r) {
         S.user.email = r.email;
+        S.user.notifyAhead = r.notifyAhead || '0';
         $('am-em-go').disabled = false;
-        toast('✅ 聯絡 Email 已更新');
+        toast('✅ 聯絡信箱與提醒設定已更新');
       }, function (e) { $('am-em-go').disabled = false; toast(msg(e), true); });
     };
   }
@@ -1721,17 +1733,58 @@ function csvCell(v) {
   if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
   return /[",\r\n]/.test(s) ? ('"' + s.replace(/"/g, '""') + '"') : s;
 }
+function notifyAheadLabel(v) {
+  return v === '1' ? '前 1 校' : (v === '2' ? '前 2 校' : '關閉');
+}
 function viewAccounts() {
-  call('listAccounts').then(function (rows) {
+  Promise.all([call('listAccounts'), call('notifyStatus').catch(function () { return null; })]).then(function (res) {
+    var rows = res[0] || [], ns = res[1];
     var schActive = rows.filter(function (a) { return a.role === 'SCHOOL_VIEWER' && a.active === 'TRUE'; });
     var filledCnt = schActive.filter(function (a) { return a.email; }).length;
-    $('main').innerHTML = '<div class="card"><h3>新增帳號</h3><div class="row"><div><label>帳號</label><input id="na" placeholder="ZR-13 或 6 碼學校代號"></div><div><label>名稱</label><input id="nn"></div><div><label>角色</label><select id="nr"><option>DRIVER</option><option>VENDOR_ADMIN</option><option>SCHOOL_VIEWER</option><option>GOV_ADMIN</option></select></div><button class="btn p" id="nb">建立</button><button class="btn a" id="pv">為已填代號學校批次建立帳號</button><button class="btn w" id="rs-all-sch">🔑 全部學校密碼重設為 1234</button><button class="btn" id="exp-em">📧 匯出學校 Email（已填 ' + filledCnt + '/' + schActive.length + '）</button></div></div>' +
-      '<div class="card"><h3>帳號清單</h3><div style="overflow:auto"><table class="t"><tr><th>帳號</th><th>角色</th><th>名稱</th><th>聯絡 Email</th><th>需改密碼</th><th>最近登入</th><th></th></tr>' +
+    var onNotifyCnt = schActive.filter(function (a) { return a.notifyAhead === '1' || a.notifyAhead === '2'; }).length;
+    var notifyCard = '';
+    if (ns) {
+      notifyCard = '<div class="card"><h3>🔔 到校前 Email 提醒（1 分鐘排程監控）</h3>' +
+        (ns.authError ? '<div class="warnbar" style="margin-bottom:8px">⚠️ ' + h(ns.authError) + '</div>' : '') +
+        '<div class="row" style="align-items:center">' +
+        '<span>排程狀態：' + (ns.enabled ? '<span class="pill pg">已啟用（12:00～17:30 每分鐘派發）</span>' : '<span class="pill pr">未啟用</span>') + '</span>' +
+        '<span>今日 Gmail 剩餘配額：<b>' + (ns.remainingQuota != null ? (ns.remainingQuota + ' 封') : '未授權') + '</b></span>' +
+        '<span>已開啟提醒學校：<b>' + onNotifyCnt + ' / ' + schActive.length + ' 校</b></span>' +
+        '<button class="btn s ' + (ns.enabled ? 'd' : 'p') + '" id="nt-tgl">' + (ns.enabled ? '⏹️ 停用排程' : '▶️ 啟用 1 分鐘排程') + '</button>' +
+        '<button class="btn s a" id="nt-test">📧 寄送測試信</button>' +
+        '<button class="btn s" id="nt-log">📋 發送紀錄（' + (ns.recent ? ns.recent.length : 0) + '）</button>' +
+        '</div></div>';
+    }
+    $('main').innerHTML = notifyCard +
+      '<div class="card"><h3>新增帳號</h3><div class="row"><div><label>帳號</label><input id="na" placeholder="ZR-13 或 6 碼學校代號"></div><div><label>名稱</label><input id="nn"></div><div><label>角色</label><select id="nr"><option>DRIVER</option><option>VENDOR_ADMIN</option><option>SCHOOL_VIEWER</option><option>GOV_ADMIN</option></select></div><button class="btn p" id="nb">建立</button><button class="btn a" id="pv">為已填代號學校批次建立帳號</button><button class="btn w" id="rs-all-sch">🔑 全部學校密碼重設為 1234</button><button class="btn" id="exp-em">📧 匯出學校 Email（已填 ' + filledCnt + '/' + schActive.length + '）</button></div></div>' +
+      '<div class="card"><h3>帳號清單</h3><div style="overflow:auto"><table class="t"><tr><th>帳號</th><th>角色</th><th>名稱</th><th>聯絡 Email／提醒</th><th>需改密碼</th><th>最近登入</th><th></th></tr>' +
       rows.map(function (a) {
         var canImp = a.role !== 'GOV_ADMIN' && a.active === 'TRUE';
-        return '<tr><td>' + h(a.account) + '</td><td>' + h(a.role) + '</td><td>' + h(a.name) + '</td><td style="font-size:12px">' + (a.email ? h(a.email) : '<span style="color:var(--mu)">—</span>') + '</td><td>' + h(a.mustChange) + '</td><td>' + h(a.lastLogin) + '</td><td style="white-space:nowrap"><button class="btn s" data-r="' + h(a.account) + '">重置密碼</button>' +
+        var ntBadge = (a.role === 'SCHOOL_VIEWER' && (a.notifyAhead === '1' || a.notifyAhead === '2')) ? ' <span class="pill pb">🔔 ' + notifyAheadLabel(a.notifyAhead) + '</span>' : '';
+        return '<tr><td>' + h(a.account) + '</td><td>' + h(a.role) + '</td><td>' + h(a.name) + '</td><td style="font-size:12px">' + (a.email ? h(a.email) : '<span style="color:var(--mu)">—</span>') + ntBadge + '</td><td>' + h(a.mustChange) + '</td><td>' + h(a.lastLogin) + '</td><td style="white-space:nowrap"><button class="btn s" data-r="' + h(a.account) + '">重置密碼</button>' +
           (canImp ? ' <button class="btn s a" data-imp="' + h(a.account) + '" data-role="' + h(a.role) + '">🎭 模擬</button>' : '') + '</td></tr>';
       }).join('') + '</table></div></div>';
+    if (ns && $('nt-tgl')) {
+      $('nt-tgl').onclick = function () {
+        var next = !ns.enabled;
+        if (!confirm('確定' + (next ? '啟用' : '停用') + '到校前提醒 1 分鐘排程？')) return;
+        call('toggleNotifyTrigger', { enable: next }).then(function () { toast(next ? '✅ 已啟用 1 分鐘排程' : '已停用排程'); viewAccounts(); }, function (e) { toast(msg(e), true); });
+      };
+      $('nt-test').onclick = function () {
+        var em = prompt('請輸入要接收測試信的 Email（建議填大鵬國小 @tc.edu.tw 信箱實測）：', '');
+        if (!em || !em.trim()) return;
+        call('sendTestNotify', { email: em.trim() }).then(function (r) { toast('✅ 測試信已寄出（今日剩餘配額 ' + r.remainingQuota + ' 封）'); viewAccounts(); }, function (e) { toast(msg(e), true); });
+      };
+      $('nt-log').onclick = function () {
+        var list = ns.recent || [];
+        modal('<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b>📋 最近 30 筆通知派發紀錄</b><button class="btn s" onclick="closeModal()">關閉</button></div>' +
+          '<div style="overflow:auto"><table class="t"><tr><th>建立時間</th><th>對象學校</th><th>路線／提前</th><th>收件人</th><th>狀態</th><th>寄出時間／說明</th></tr>' +
+          (list.map(function (r) {
+            var stCls = r.status === 'SENT' ? 'pg' : (r.status === 'PENDING' ? 'pb' : (r.status === 'FAILED' ? 'pr' : 'pw'));
+            return '<tr><td style="white-space:nowrap">' + h(r.createdAt) + '</td><td>' + h(r.schoolCode) + ' ' + h(r.schoolShort) + '</td><td>' + h(r.route) + '（前' + h(r.ahead) + '校）</td><td>' + h(r.recipientMasked) + '</td><td><span class="pill ' + stCls + '">' + h(r.status) + '</span></td><td style="font-size:12px">' + h(r.sentAt || r.error || '') + '</td></tr>';
+          }).join('') || '<tr><td colspan="6" style="color:var(--mu)">尚無派發紀錄</td></tr>') + '</table></div>');
+      };
+    }
     var show = function (r) { modal('<b>' + h(r.account) + ' 初始密碼（僅顯示一次，請立即抄錄並安全交付）</b><div style="font-size:26px;font-weight:900;margin:14px 0;letter-spacing:2px">' + h(r.initialPassword) + '</div><button class="btn" onclick="closeModal();viewAccounts()">關閉</button>'); };
     $('nb').onclick = function () { call('createAccount', { account: $('na').value, name: $('nn').value, role: $('nr').value }).then(show, function (e) { toast(msg(e), true); }); };
     $('pv').onclick = function () { call('provisionSchools').then(function (m) { toast('已建立 ' + m.length + ' 組學校帳號（初始密碼皆為 1234）'); viewAccounts(); }, function (e) { toast(msg(e), true); }); };
@@ -1740,8 +1793,8 @@ function viewAccounts() {
       call('resetAllSchoolPasswords').then(function (r) { toast('已將 ' + r.count + ' 所學校密碼重設為 1234'); viewAccounts(); }, function (e) { toast(msg(e), true); });
     };
     $('exp-em').onclick = function () {
-      var csv = '\uFEFF學校代號,學校名稱,聯絡Email,首次改密狀態,最近登入\n' + schActive.map(function (a) {
-        return [csvCell(a.account), csvCell(a.name), csvCell(a.email || ''), csvCell(a.mustChange === 'FALSE' ? '已完成' : '尚未登入改密'), csvCell(a.lastLogin || '')].join(',');
+      var csv = '\uFEFF學校代號,學校名稱,聯絡Email,到校前提醒,首次改密狀態,最近登入\n' + schActive.map(function (a) {
+        return [csvCell(a.account), csvCell(a.name), csvCell(a.email || ''), csvCell(notifyAheadLabel(a.notifyAhead)), csvCell(a.mustChange === 'FALSE' ? '已完成' : '尚未登入改密'), csvCell(a.lastLogin || '')].join(',');
       }).join('\n');
       var el = document.createElement('a');
       el.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
