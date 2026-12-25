@@ -2079,7 +2079,7 @@ function renderPublicLive() {
   var bp = (BOOT && BOOT.params) || {};
   LIVE.schoolCode = bp.s || localStorage.getItem('tcfw_live_s') || '';
   LIVE.route = bp.route || '';
-  $('app').innerHTML = '<div class="top"><div><b>♻️ TCFW-116 今日行車動態</b> <small>｜免登入即時看板</small></div>' +
+  $('app').innerHTML = '<div class="top"><div><b>♻️ TCFW-116 今日行車動態</b></div>' +
     '<div class="top-r"><button class="btn s ic" id="fs-btn" title="切換字體大小" onclick="cycleFontSize()">A</button>' +
     '<button class="btn s ic" id="theme-btn" title="切換日／夜模式" onclick="toggleTheme()">🌙</button>' +
     '<button class="btn s" id="live-login" style="height:30px;padding:0 10px">🔐 帳密登入</button></div></div>' +
@@ -2141,13 +2141,11 @@ function renderPublicLive() {
         '<div style="display:flex;align-items:center;gap:5px"><label style="margin:0;white-space:nowrap">📍 本校</label><select id="lv-self"><option value="">（不指定）</option>' +
         (r.schools || []).map(function (s) { return '<option value="' + h(s.schoolCode) + '"' + (s.isSelf ? ' selected' : '') + '>' + h(s.routeCode || '') + ' ' + h(s.short) + '</option>'; }).join('') +
         '</select></div></div>' +
-        '<div style="display:flex;align-items:center;gap:6px"><span style="font-size:12px;color:var(--mu);white-space:nowrap">' + roc(r.date) + ' ' + h(r.updatedAt) + '</span><button class="btn s p" id="lv-ref">🔄 更新</button></div>' +
-        '</div>' +
-        (selfMsg ? '<div class="banner ' + (self && (self.state === 'PENDING' || self.state === 'INCIDENT') ? 'dr' : 'ok') + '" style="margin:8px 0 0;padding:7px 10px;font-size:13px">' + selfMsg + '</div>' : '') +
-        '</div>' + incHtml +
+        '<button class="btn s p" id="lv-ref">🔄 更新</button>' +
+        '</div></div>' + incHtml +
         '<div class="card" style="padding:10px 12px"><div style="overflow-x:auto"><table class="t lv-t"><tr><th>站序</th><th>學校</th><th>去化情形</th><th>完成時間</th></tr>' +
         ((r.schools || []).map(function (s) {
-          return '<tr class="' + (s.isSelf ? 'rt-self' : '') + '"><td><b>' + h(s.routeCode || '—') + '</b></td><td>' + h(s.short) + (s.isSelf ? ' <span class="pill pg">本校</span>' : '') + '</td><td>' + statePill(s) + '</td><td>' + (s.time ? '<b>' + h(s.time) + '</b>' : '—') + '</td></tr>';
+          return '<tr class="' + (s.isSelf ? 'rt-self' : '') + '"><td><b>' + h(s.routeCode || '—') + '</b></td><td>' + h(s.short) + (s.isSelf ? ' <span class="pill pg">📍 本校</span>' : '') + '</td><td>' + statePill(s) + '</td><td>' + (s.time ? '<b>' + h(s.time) + '</b>' : '—') + '</td></tr>';
         }).join('') || '<tr><td colspan="4" style="color:var(--mu)">無學校資料</td></tr>') + '</table></div></div>' +
         '<div style="font-size:12px;color:var(--mu);text-align:center">※ 本頁為免登入公開行車動態（12:00～20:00 每 90 秒自動更新）；查驗重量與照片請點右上角「🔐 帳密登入」。</div>';
       if ($('lv-rt')) $('lv-rt').onchange = function () {
