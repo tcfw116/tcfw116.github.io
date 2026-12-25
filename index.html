@@ -1501,7 +1501,7 @@ function form3(s, pkg) {
     '<div class="inf"><span>學校：' + h(s.meta.name) + '（' + s.meta.schoolCode + '）</span><span>清運廠商：振榮再生經濟有限公司</span></div>' +
     '<table><tr><th style="width:26%">清運日期（起迄時分）</th><th style="width:9%">桶數</th><th style="width:13%">總毛重(kg)</th><th style="width:13%">扣皮重(kg)</th><th style="width:14%">廚餘淨重(kg)</th><th style="width:25%">學校承辦人簽名（章）</th></tr>' + body +
     '<tr style="font-weight:800;background:#f8fafc"><td>本月合計</td><td>' + s.totals.buckets + '</td><td>' + s.totals.gross.toFixed(1) + '</td><td>' + s.totals.tare.toFixed(1) + '</td><td style="font-size:14px">' + s.totals.net.toFixed(1) + ' 公斤</td><td></td></tr></table>' +
-    '<div class="nt"><div><b>註1</b>：本表每日清運時間與重量係由清運人員現場逐桶直拍「磅秤讀數＋桶號皮重同框防偽照」（含伺服器時間及 GPS 浮水印）即時上傳鎖定產製；「學校承辦人簽名（章）」欄係由校方指定查驗人員（或職務代理人）依現場會同或核對系統防偽過磅影像完成書面查驗覆核後簽章確認（符《政府採購法施行細則》第90條之1勞務書面驗收規定）。<br><b>註2</b>：掃描右側 QR Code 即可免登入檢視本月逐日逐桶過磅原圖；本專區於月結鎖帳凍結後依法保存至少 5 年供主計及審計機關線上稽核，紙本核銷得免逐張列印照片。</div>' +
+    '<div class="nt"><div><b>註1</b>：本表每日清運時間與重量係由清運人員現場逐桶直拍「磅秤讀數＋廚餘桶防偽照」（含伺服器時間及 GPS 浮水印）即時上傳鎖定產製；「學校承辦人簽名（章）」欄由校方人員依現場會同或核對系統防偽過磅影像完成書面查驗覆核後簽章確認（《政府採購法施行細則》第90條之1勞務書面驗收）。<br><b>註2</b>：掃描右側 QR Code 即可免登入檢視本月逐日逐桶過磅原圖。</div>' +
     '<div class="qr">' + (locked ? qrSvg(s.qrUrl) + '<div>掃碼看過磅原圖</div>' : '未鎖帳<br>無 QR Code') + '</div></div>' +
     '<div class="sg"><div><b>清運廠商簽章</b></div><div><b>學校主責承辦人／職務代理人</b></div><div><b>學校單位主管核章</b></div></div></div>';
 }
