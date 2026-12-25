@@ -34,8 +34,11 @@ table.t{width:100%;border-collapse:collapse;font-size:calc(13px * var(--fs))}tab
 .pw-wrap input{width:100%;padding-right:42px}
 .pw-eye{position:absolute;right:6px;border:0;background:transparent;cursor:pointer;font-size:16px;padding:4px 6px;color:var(--mu)}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
-.ph{width:100%;aspect-ratio:320/190;background:#e2e8f0;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#64748b;font-size:12px;overflow:hidden}
-.ph img{width:100%;display:block}
+.ph{width:100%;aspect-ratio:4/3;background:#0f172a;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#94a3b8;font-size:12px;overflow:hidden}
+.ph img{width:100%;height:100%;object-fit:contain;display:block;cursor:zoom-in}
+.lb{position:fixed;inset:0;background:rgba(0,0,0,.88);z-index:1100;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;gap:10px}
+.lb img{max-width:96vw;max-height:82vh;object-fit:contain;border-radius:8px;background:#000}
+.lb-bar{color:#f8fafc;font-size:13px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:center;text-align:center}
 .audit{display:grid;grid-template-columns:260px 1fr auto;gap:12px;align-items:center;border:1px solid var(--bd);border-radius:10px;padding:10px;margin-bottom:8px;background:#fff}
 .audit.warn{border-color:#fb923c;background:#fffaf5}
 @media(max-width:760px){.audit{grid-template-columns:1fr}}
@@ -216,9 +219,20 @@ function modal(html, staticMode) {
 }
 function closeModal() { var m = $('modal'); if (m) m.remove(); }
 
-/* ---------- 照片載入（排隊 + 快取） ---------- */
+/* ---------- 照片載入（排隊 + 快取 + 放大燈箱） ---------- */
 var PHOTO = { cache: {}, q: [], run: 0, fetcher: null };
-function photoEl(id, ym) { return '<div class="ph" data-pid="' + h(id) + '" data-ym="' + h(ym) + '">載入中…</div>'; }
+function photoEl(id, ym, cap) { return '<div class="ph" data-pid="' + h(id) + '" data-ym="' + h(ym) + '"' + (cap ? ' data-cap="' + h(cap) + '"' : '') + '>載入中…</div>'; }
+function openLightbox(src, cap) {
+  var old = $('lb'); if (old) old.remove();
+  var d = document.createElement('div'); d.className = 'lb'; d.id = 'lb';
+  d.innerHTML = '<img src="' + src + '" alt="過磅原圖"><div class="lb-bar"><span>' + h(cap || '點擊空白處關閉') + '</span><button type="button" class="btn s" id="lb-close">✕ 關閉</button></div>';
+  var close = function () { d.remove(); document.removeEventListener('keydown', onKey); };
+  var onKey = function (e) { if (e.key === 'Escape') close(); };
+  d.addEventListener('click', function (e) { if (e.target === d) close(); });
+  document.addEventListener('keydown', onKey);
+  document.body.appendChild(d);
+  $('lb-close').onclick = close;
+}
 function hydratePhotos(root) {
   (root || document).querySelectorAll('.ph[data-pid]:not([data-d])').forEach(function (el) {
     el.setAttribute('data-d', '1');
@@ -229,8 +243,13 @@ function pump() {
   while (PHOTO.run < 3 && PHOTO.q.length) {
     (function (el) {
       PHOTO.run++;
-      var id = el.dataset.pid, ym = el.dataset.ym;
-      var done = function (u) { el.innerHTML = '<img src="' + u + '">'; PHOTO.run--; pump(); };
+      var id = el.dataset.pid, ym = el.dataset.ym, cap = el.dataset.cap || '';
+      var done = function (u) {
+        el.innerHTML = '<img src="' + u + '" title="點擊放大檢視原圖">';
+        var im = el.querySelector('img');
+        if (im) im.onclick = function () { openLightbox(u, cap); };
+        PHOTO.run--; pump();
+      };
       if (PHOTO.cache[id]) return done(PHOTO.cache[id]);
       PHOTO.fetcher(id, ym).then(function (u) { PHOTO.cache[id] = u; done(u); }, function (e) { el.textContent = '照片載入失敗'; PHOTO.run--; pump(); });
     })(PHOTO.q.shift());
@@ -987,7 +1006,7 @@ function loadAudit() {
     $('vl').innerHTML = rs.map(function (r) {
       var live = r.status === 'ACTIVE';
       return '<div class="audit' + (r.warn && live ? ' warn' : '') + '" style="' + (live ? '' : 'opacity:.5') + '">' +
-        (r.hasPhoto ? photoEl(r.id, ym) : '<div class="ph">無照片</div>') +
+        (r.hasPhoto ? photoEl(r.id, ym, roc(r.date) + ' ' + hm(r.time) + '｜' + r.schoolCode + ' ' + (shortOf[r.schoolCode] || '') + (r.kind === 'ZERO' ? '｜停餐 0kg' : '｜#' + r.bucketNo + ' 毛' + r.gross + '－皮' + r.tare + '＝淨' + r.net + 'kg')) : '<div class="ph">無照片</div>') +
         '<div><div style="font-weight:800">' + r.schoolCode + ' ' + h(shortOf[r.schoolCode] || '') + (r.kind === 'ZERO' ? '｜停餐 0 kg' : '｜桶 #' + h(r.bucketNo)) + (live ? '' : ' <span class="pill pr">已刪除</span>') + '</div>' +
         '<div style="font-size:12px;color:var(--mu)">' + roc(r.date) + ' ' + r.time + '｜' + h(r.car) + '｜' + h(r.driver) + (r.distM !== '' ? '｜距校 ' + r.distM + 'm' : '') + '</div>' +
         (r.kind === 'BUCKET' ? '<div style="font-size:14px">毛重 <b>' + r.gross + '</b>－皮重 <b>' + r.tare + '</b>＝<b style="color:var(--g);font-size:16px">淨重 ' + r.net + ' kg</b></div>' : '') +
@@ -1470,43 +1489,79 @@ function loadSchool() {
     $('sl').querySelectorAll('button[data-d]').forEach(function (b) {
       b.onclick = function () {
         var rs = r.records.filter(function (x) { return x.date === b.dataset.d && x.kind === 'BUCKET'; });
-        var m = modal('<div style="display:flex;justify-content:space-between"><b>' + roc(b.dataset.d) + ' 過磅照片</b><button class="btn s" onclick="closeModal()">關閉</button></div><div class="grid" style="margin-top:10px">' +
-          rs.map(function (x) { return '<div>' + (x.hasPhoto ? photoEl(x.id, V.ym) : '<div class="ph">無照片</div>') + '<div style="font-size:12px;margin-top:3px">#' + h(x.bucketNo) + '｜淨重 <b>' + x.net + '</b> kg' + (x.warn ? ' ⚠️' : '') + '</div></div>'; }).join('') + '</div>');
+        var m = modal('<div style="display:flex;justify-content:space-between;align-items:center"><b>' + roc(b.dataset.d) + ' 過磅照片 <small style="font-weight:400;color:var(--mu)">（點擊照片可放大檢視原圖）</small></b><button class="btn s" onclick="closeModal()">關閉</button></div><div class="grid" style="margin-top:10px">' +
+          rs.map(function (x) {
+            var cap = roc(x.date) + ' ' + hm(x.time) + '｜#' + x.bucketNo + (x.cap ? ' (' + x.cap + 'L)' : '') + '｜毛 ' + x.gross + '－皮 ' + x.tare + '＝淨 ' + x.net + ' kg' + (x.car ? '｜' + x.car : '');
+            return '<div>' + (x.hasPhoto ? photoEl(x.id, V.ym, cap) : '<div class="ph">無照片</div>') +
+              '<div style="font-size:12px;margin-top:4px;line-height:1.45"><b>#' + h(x.bucketNo) + '</b>' + (x.cap ? ' (' + h(x.cap) + 'L)' : '') + '｜毛 ' + x.gross + '－皮 ' + x.tare + '＝<b style="color:var(--g)">淨 ' + x.net + ' kg</b>' +
+              '<div style="color:var(--mu)">' + h(hm(x.time)) + (x.car ? '｜' + h(x.car) : '') + '</div>' +
+              (x.warn ? '<div class="pill pw" style="margin-top:3px">⚠️ ' + h(x.warn) + '</div>' : '') +
+              (x.editNote ? '<div class="pill pb" style="margin-top:3px">📝 ' + h(x.editNote) + '</div>' : '') + '</div></div>';
+          }).join('') + '</div>');
         hydratePhotos(m);
       };
     });
   }, function (e) { toast(msg(e), true); });
 }
-async function allPhotos() {
+function schoolPhotoList() {
+  return (V.sm && V.sm.records) ? V.sm.records.filter(function (r) { return r.hasPhoto; }) : [];
+}
+function setPhotoBtnsBusy(busy, label) {
+  V.photoBusy = busy;
+  var tb = $('tb'), zp = $('zp');
+  if (tb) { tb.disabled = busy; if (!busy) tb.textContent = '📑 縮圖附冊（可列印）'; }
+  if (zp) { zp.disabled = busy; if (!busy) zp.textContent = '📦 下載本月照片 .zip'; }
+  if (busy && label) {
+    if (label.target === 'tb' && tb) tb.textContent = label.text;
+    if (label.target === 'zp' && zp) zp.textContent = label.text;
+  }
+}
+async function allPhotos(onProgress) {
+  var list = schoolPhotoList();
   var out = [];
-  for (var i = 0; i < V.sm.records.length; i++) {
-    var r = V.sm.records[i]; if (!r.hasPhoto) continue;
+  for (var i = 0; i < list.length; i++) {
+    var r = list[i];
+    if (onProgress) onProgress(i + 1, list.length);
     var u = PHOTO.cache[r.id] || (PHOTO.cache[r.id] = await call('getPhoto', { id: r.id, ym: V.ym }));
     out.push({ r: r, url: u });
   }
   return out;
 }
 function zipPhotos() {
+  if (V.photoBusy) return;
   if (typeof JSZip === 'undefined') return toast('壓縮元件載入失敗（請確認可連線 cdnjs）', true);
-  toast('正在打包照片，請稍候…');
-  allPhotos().then(function (ps) {
+  if (!V.sm) return toast('資料尚在載入中，請稍候', true);
+  var list = schoolPhotoList();
+  if (!list.length) return toast('本月無過磅照片可下載', true);
+  setPhotoBtnsBusy(true, { target: 'zp', text: '📦 讀取中 0/' + list.length + '…' });
+  toast('正在讀取 ' + list.length + ' 張照片並打包，請稍候…');
+  allPhotos(function (i, n) { setPhotoBtnsBusy(true, { target: 'zp', text: '📦 讀取中 ' + i + '/' + n + '…' }); }).then(function (ps) {
+    setPhotoBtnsBusy(true, { target: 'zp', text: '📦 壓縮中…' });
     var z = new JSZip();
     ps.forEach(function (p) { z.file(p.r.date.replace(/-/g, '') + '_#' + p.r.bucketNo + '_淨' + p.r.net + 'kg.jpg', p.url.split(',')[1], { base64: true }); });
     return z.generateAsync({ type: 'blob' });
-  }).then(function (b) { var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = V.ym + '_' + S.user.schoolCode + '_過磅照片.zip'; a.click(); }, function (e) { toast(msg(e), true); });
+  }).then(function (b) {
+    var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = V.ym + '_' + S.user.schoolCode + '_過磅照片.zip'; a.click();
+    toast('已下載 ' + list.length + ' 張過磅照片');
+  }, function (e) { toast(msg(e), true); }).then(function () { setPhotoBtnsBusy(false); });
 }
 function thumbBook() {
+  if (V.photoBusy) return;
+  if (!V.sm) return toast('資料尚在載入中，請稍候', true);
+  var list = schoolPhotoList();
+  if (!list.length) return toast('本月無過磅照片可列印', true);
   var w = window.open('', '_blank'); if (!w) return toast('請允許彈出視窗', true);
-  w.document.write('<p>產生中…</p>');
-  allPhotos().then(function (ps) {
+  w.document.write('<p style="font:15px sans-serif">正在讀取 ' + list.length + ' 張過磅照片，請稍候…</p>');
+  setPhotoBtnsBusy(true, { target: 'tb', text: '📑 讀取中 0/' + list.length + '…' });
+  allPhotos(function (i, n) { setPhotoBtnsBusy(true, { target: 'tb', text: '📑 讀取中 ' + i + '/' + n + '…' }); }).then(function (ps) {
     var pages = '', per = 8;
     for (var i = 0; i < ps.length; i += per) {
-      pages += '<div class="pg"><div class="meta"><span>' + h(S.boot.schools[0].name) + '</span><span>' + rocYm(V.ym) + ' 過磅照片縮圖附冊（' + (i / per + 1) + '）</span></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">' +
-        ps.slice(i, i + per).map(function (p) { return '<div style="border:1px solid #888;padding:2px"><img src="' + p.url + '" style="width:100%;display:block"><div style="font:10px sans-serif;text-align:center">' + roc(p.r.date) + '｜#' + p.r.bucketNo + '｜淨重 ' + p.r.net + ' kg</div></div>'; }).join('') + '</div></div>';
+      pages += '<div class="pg"><div class="meta"><span>' + h(S.boot.schools[0].name) + '</span><span>' + rocYm(V.ym) + ' 過磅照片縮圖附冊（第 ' + (i / per + 1) + ' 頁）</span></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:4mm">' +
+        ps.slice(i, i + per).map(function (p) { return '<div style="border:1px solid #888;padding:1.5mm;box-sizing:border-box"><div style="width:100%;height:54mm;background:#f8fafc;display:flex;align-items:center;justify-content:center;overflow:hidden"><img src="' + p.url + '" style="max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;display:block"></div><div style="font:10px sans-serif;text-align:center;margin-top:1.5mm">' + roc(p.r.date) + '｜#' + h(p.r.bucketNo) + '｜淨重 ' + p.r.net + ' kg</div></div>'; }).join('') + '</div></div>';
     }
-    w.document.open(); w.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><style>' + PRINT_CSS + '</style></head><body>' + (pages || '本月無照片') + '</body></html>'); w.document.close();
+    w.document.open(); w.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><style>' + PRINT_CSS + '</style></head><body>' + pages + '</body></html>'); w.document.close();
     setTimeout(function () { w.print(); }, 800);
-  }, function (e) { w.close(); toast(msg(e), true); });
+  }, function (e) { w.close(); toast(msg(e), true); }).then(function () { setPhotoBtnsBusy(false); });
 }
 function viewRouteProgress() {
   $('main').innerHTML = '<div class="card">載入今日路線進度中…</div>';
@@ -1842,7 +1897,7 @@ function renderVerify() {
     else b = '<div class="banner bad">🚨 嚴重警告：雲端資料與鎖帳當時的防偽雜湊不一致（疑遭異動），請勿核銷並通報立約機關！</div>';
     $('vv').innerHTML = b + '<div class="card"><b>' + h(r.school.name) + '（' + r.school.schoolCode + '）</b>｜' + rocYm(r.ym) + '<div style="overflow:auto;margin-top:8px"><table class="t"><tr><th>日期</th><th>桶數</th><th>總毛重</th><th>扣皮重</th><th>淨重 kg</th></tr>' +
       r.days.map(function (d) { return '<tr><td>' + roc(d.date) + '</td><td>' + (d.buckets || '停餐') + '</td><td>' + d.gross.toFixed(1) + '</td><td>' + d.tare.toFixed(1) + '</td><td><b>' + d.net.toFixed(1) + '</b></td></tr>'; }).join('') + '<tr style="font-weight:800"><td>合計</td><td>' + r.totals.buckets + '</td><td>' + r.totals.gross.toFixed(1) + '</td><td>' + r.totals.tare.toFixed(1) + '</td><td>' + r.totals.net.toFixed(1) + '</td></tr></table></div></div>' +
-      '<div class="card"><h3>逐桶過磅原圖（含時間／GPS 浮水印）</h3><div class="grid">' + r.records.filter(function (x) { return x.hasPhoto; }).map(function (x) { return '<div>' + photoEl(x.id, r.ym) + '<div style="font-size:12px;margin-top:3px">' + roc(x.date) + ' ' + hm(x.time) + '｜#' + h(x.bucketNo) + '｜淨重 <b>' + x.net + '</b> kg</div></div>'; }).join('') + '</div></div>';
+      '<div class="card"><h3>逐桶過磅原圖（含時間／GPS 浮水印，點擊可放大）</h3><div class="grid">' + r.records.filter(function (x) { return x.hasPhoto; }).map(function (x) { return '<div>' + photoEl(x.id, r.ym, roc(x.date) + ' ' + hm(x.time) + '｜#' + x.bucketNo + (x.cap ? ' (' + x.cap + 'L)' : '') + '｜毛 ' + x.gross + '－皮 ' + x.tare + '＝淨 ' + x.net + ' kg') + '<div style="font-size:12px;margin-top:3px">' + roc(x.date) + ' ' + hm(x.time) + '｜#' + h(x.bucketNo) + '｜毛 ' + x.gross + '－皮 ' + x.tare + '＝淨 <b>' + x.net + '</b> kg</div></div>'; }).join('') + '</div></div>';
     hydratePhotos($('vv'));
   }, function (e) { $('vv').innerHTML = '<div class="banner bad">' + h(msg(e)) + '</div>'; });
 }
