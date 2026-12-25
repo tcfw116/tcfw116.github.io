@@ -1747,7 +1747,7 @@ function viewAccounts() {
       notifyCard = '<div class="card"><h3>🔔 到校前 Email 提醒（1 分鐘排程監控）</h3>' +
         (ns.authError ? '<div class="warnbar" style="margin-bottom:8px">⚠️ ' + h(ns.authError) + '</div>' : '') +
         '<div class="row" style="align-items:center">' +
-        '<span>排程狀態：' + (ns.enabled ? '<span class="pill pg">已啟用（12:00～17:30 每分鐘派發）</span>' : '<span class="pill pr">未啟用</span>') + '</span>' +
+        '<span>排程狀態：' + (ns.enabled ? '<span class="pill pg">已啟用（12:00～20:00 每分鐘派發）</span>' : '<span class="pill pr">未啟用</span>') + '</span>' +
         '<span>今日 Gmail 剩餘配額：<b>' + (ns.remainingQuota != null ? (ns.remainingQuota + ' 封') : '未授權') + '</b></span>' +
         '<span>已開啟提醒學校：<b>' + onNotifyCnt + ' / ' + schActive.length + ' 校</b></span>' +
         '<button class="btn s ' + (ns.enabled ? 'd' : 'p') + '" id="nt-tgl">' + (ns.enabled ? '⏹️ 停用排程' : '▶️ 啟用 1 分鐘排程') + '</button>' +
