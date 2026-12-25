@@ -292,7 +292,8 @@ function renderLogin() {
   $('app').innerHTML = '<div class="login"><form id="lf" class="card" onsubmit="return false"><h3>♻️ TCFW-116 廚餘清運數位查驗系統</h3>' +
     '<label>帳號（學校：教育部 6 碼學校代號／司機：ZR-xx）</label><input id="ac" style="width:100%;margin-bottom:10px" autocomplete="username" value="' + h(qAc) + '">' +
     '<label>密碼</label><div style="margin-bottom:14px">' + pwField('pw', '') + '</div>' +
-    '<button type="submit" class="btn p" style="width:100%;padding:11px;font-size:15px" id="go">登入</button></form>' +
+    '<button type="submit" class="btn p" style="width:100%;padding:11px;font-size:15px" id="go">登入</button>' +
+    '<div style="text-align:right;margin-top:8px"><button type="button" class="btn s" id="forgot-btn" style="border:0;background:transparent;color:var(--b);font-weight:700;padding:2px 4px">❓ 忘記密碼？</button></div></form>' +
     '<div style="margin-bottom:10px"><button type="button" class="btn s" id="qpick-btn" style="width:100%">🚚 司機／廠商快速選號 ▾</button>' +
     '<div id="qpick" class="card" style="display:none;margin-top:6px;padding:10px">' +
     '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">' +
@@ -307,6 +308,7 @@ function renderLogin() {
   syncMode();
   $('ac').oninput = syncMode;
   $('qpick-btn').onclick = function () { var q = $('qpick'); q.style.display = q.style.display === 'none' ? 'block' : 'none'; };
+  $('forgot-btn').onclick = openForgotModal;
   $('qpick').querySelectorAll('button[data-qac]').forEach(function (b) {
     b.onclick = function () {
       $('ac').value = b.dataset.qac; syncMode();
@@ -340,21 +342,83 @@ function afterLogin() {
     return qLoad().then(function () { shell(); });
   }, function (e) { toast(msg(e), true); renderLogin(); });
 }
+function openForgotModal() {
+  modal('<div style="display:flex;justify-content:space-between;align-items:center"><b>❓ 忘記密碼處理方式</b><button class="btn s" onclick="closeModal()">關閉</button></div>' +
+    '<div style="font-size:13px;line-height:1.7;margin-top:10px">' +
+    '<div style="padding:10px 12px;border-radius:8px;background:var(--bl);margin-bottom:8px"><b>🏫 學校承辦人</b><br>請致電立約機關 <b>臺中市西屯區大鵬國小 宋俊穎</b>（<code>(04) 2291-4655 #730</code>），告知貴校 <b>6 碼學校代號</b>，機關將協助將密碼重置回初始密碼 <code>1234</code>（下次登入再重新設定新密碼即可）。</div>' +
+    '<div style="padding:10px 12px;border-radius:8px;background:var(--bg);border:1px solid var(--bd);margin-bottom:8px"><b>🚚 清運司機</b><br>請聯繫 <b>振榮再生經濟有限公司</b> 內勤人員（<code>(04) 2656-3072</code>）協助重置密碼。</div>' +
+    '<div style="font-size:12px;color:var(--mu)">※ 若連續輸入錯誤達 5 次將暫時鎖定 15 分鐘；由管理員重置密碼後會同步解除鎖定。</div>' +
+    '</div><div style="margin-top:12px;text-align:right"><button class="btn p" onclick="closeModal()">我知道了</button></div>');
+}
 function renderChangePwd() {
   var isDrv = S.user && S.user.role === 'DRIVER';
+  var isSch = S.user && S.user.role === 'SCHOOL_VIEWER';
   var ruleHint = isDrv ? '新密碼（4 至 8 位數純數字）' : '新密碼（至少 8 碼，含英文字母與數字）';
+  var emailHtml = isSch
+    ? '<label>承辦人聯絡 Email（供日後系統公告與履約通知使用）</label><input id="em" type="email" placeholder="例：xxx@tc.edu.tw" value="' + h((S.user && S.user.email) || '') + '" style="width:100%;margin-bottom:10px">'
+    : '';
   $('app').innerHTML = '<div class="login"><div class="card"><h3>🔑 首次登入請修改密碼</h3>' +
-    '<div class="warnbar" style="margin-bottom:10px">本帳號等同公務查驗身分，嚴禁外流予他人代為操作。</div>' +
+    emailHtml +
     '<label>' + ruleHint + '</label><div style="margin-bottom:10px">' + pwField('np', isDrv ? '請輸入 4~8 位數字' : '') + '</div>' +
     '<label>再次輸入新密碼</label><div style="margin-bottom:14px">' + pwField('np2', '') + '</div>' +
     '<button class="btn p" style="width:100%;padding:11px" id="cp">確認修改</button></div></div>';
   if (isDrv) { $('np').inputMode = 'numeric'; $('np2').inputMode = 'numeric'; $('np').maxLength = 8; $('np2').maxLength = 8; }
   $('cp').onclick = function () {
+    var payload = { newPassword: $('np').value };
+    if (isSch) {
+      var em = $('em').value.trim();
+      if (!em || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) return toast('請填寫正確的承辦人聯絡 Email', true);
+      payload.email = em;
+    }
     if ($('np').value !== $('np2').value) return toast('兩次輸入不一致', true);
-    call('changePassword', { newPassword: $('np').value }).then(function (r) {
+    $('cp').disabled = true;
+    call('changePassword', payload).then(function (r) {
       if (r && r.token) { S.token = r.token; (S.user.role === 'DRIVER' ? localStorage : sessionStorage).setItem('tcfw_tk', r.token); }
+      if (r && r.email !== undefined) S.user.email = r.email;
       S.user.mustChange = false; toast('密碼已修改'); afterLogin();
-    }, function (e) { toast(msg(e), true); });
+    }, function (e) { $('cp').disabled = false; toast(msg(e), true); });
+  };
+}
+function openAccountModal() {
+  var u = S.user || {};
+  var isDrv = u.role === 'DRIVER';
+  var isSch = u.role === 'SCHOOL_VIEWER';
+  var ruleHint = isDrv ? '新密碼（4 至 8 位數純數字）' : '新密碼（至少 8 碼，含英文字母與數字）';
+  var emailBlock = isSch
+    ? '<div style="padding-bottom:12px;margin-bottom:12px;border-bottom:1px dashed var(--bd)">' +
+      '<div style="font-weight:800;margin-bottom:6px">📧 承辦人聯絡 Email</div>' +
+      '<div style="font-size:12px;color:var(--mu);margin-bottom:6px">供立約機關發送系統公告與履約通知；職務交接時可隨時於此更新。</div>' +
+      '<div style="display:flex;gap:8px"><input id="am-em" type="email" placeholder="例：xxx@tc.edu.tw" value="' + h(u.email || '') + '" style="flex:1"><button type="button" class="btn a" id="am-em-go">儲存信箱</button></div></div>'
+    : '';
+  modal('<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b>' + (isSch ? '🔑 帳號密碼與聯絡信箱' : '🔑 修改登入密碼') + '</b><button class="btn s" onclick="closeModal()">關閉</button></div>' +
+    emailBlock +
+    '<div style="font-weight:800;margin-bottom:6px">🔑 修改登入密碼</div>' +
+    '<label>目前密碼</label><div style="margin-bottom:8px">' + pwField('am-cur', '請輸入目前使用的密碼') + '</div>' +
+    '<label>' + ruleHint + '</label><div style="margin-bottom:8px">' + pwField('am-np', isDrv ? '請輸入 4~8 位數字' : '') + '</div>' +
+    '<label>再次輸入新密碼</label><div style="margin-bottom:12px">' + pwField('am-np2', '') + '</div>' +
+    '<div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" onclick="closeModal()">取消</button><button class="btn p" id="am-pw-go">確認修改密碼</button></div>');
+  if (isDrv) { ['am-cur', 'am-np', 'am-np2'].forEach(function (id) { $(id).inputMode = 'numeric'; $(id).maxLength = 8; }); }
+  if (isSch && $('am-em-go')) {
+    $('am-em-go').onclick = function () {
+      var em = $('am-em').value.trim();
+      if (!em || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) return toast('請填寫正確的聯絡 Email', true);
+      $('am-em-go').disabled = true;
+      call('updateEmail', { email: em }).then(function (r) {
+        S.user.email = r.email;
+        $('am-em-go').disabled = false;
+        toast('✅ 聯絡 Email 已更新');
+      }, function (e) { $('am-em-go').disabled = false; toast(msg(e), true); });
+    };
+  }
+  $('am-pw-go').onclick = function () {
+    if (!$('am-cur').value) return toast('請輸入目前密碼', true);
+    if ($('am-np').value !== $('am-np2').value) return toast('兩次新密碼輸入不一致', true);
+    $('am-pw-go').disabled = true;
+    call('changePassword', { currentPassword: $('am-cur').value, newPassword: $('am-np').value }).then(function (r) {
+      if (r && r.token) { S.token = r.token; (u.role === 'DRIVER' ? localStorage : sessionStorage).setItem('tcfw_tk', r.token); }
+      closeModal();
+      toast('✅ 密碼已修改');
+    }, function (e) { $('am-pw-go').disabled = false; toast(msg(e), true); });
   };
 }
 function shell() {
@@ -365,7 +429,7 @@ function shell() {
     '<button class="btn s" id="fs-btn" style="margin-right:4px" title="切換字體大小" onclick="cycleFontSize()">字</button>' +
     '<button class="btn s" id="theme-btn" style="margin-right:6px" title="切換日／夜模式" onclick="toggleTheme()">🌙</button>' +
     ((!u.impersonating && u.role === 'GOV_ADMIN') ? '<button class="btn w s" style="margin-right:6px" onclick="openImpersonateModal()">🎭 模擬身份</button>' : '') +
-    (u.impersonating ? '' : '<button class="btn s" onclick="logout()">登出</button>');
+    (u.impersonating ? '' : '<button class="btn s" style="margin-right:4px" onclick="openAccountModal()">' + (u.role === 'SCHOOL_VIEWER' ? '🔑 密碼／信箱' : '🔑 改密碼') + '</button><button class="btn s" onclick="logout()">登出</button>');
   $('app').innerHTML = impBar + '<div class="top"><div><b>♻️ TCFW-116 廚餘查驗</b> <small>｜' + h(ROLE_NAME[u.role]) + '：' + h(u.name) + '（' + h(u.account) + '）</small></div>' +
     '<div>' + rightBtns + '</div></div>' +
     '<div class="nav" id="nav"></div><div class="wrap" id="main"></div>';
@@ -1649,13 +1713,20 @@ function viewUnlock() {
     });
   }; draw();
 }
+function csvCell(v) {
+  var s = String(v == null ? '' : v);
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+  return /[",\r\n]/.test(s) ? ('"' + s.replace(/"/g, '""') + '"') : s;
+}
 function viewAccounts() {
   call('listAccounts').then(function (rows) {
-    $('main').innerHTML = '<div class="card"><h3>新增帳號</h3><div class="row"><div><label>帳號</label><input id="na" placeholder="ZR-13 或 6 碼學校代號"></div><div><label>名稱</label><input id="nn"></div><div><label>角色</label><select id="nr"><option>DRIVER</option><option>VENDOR_ADMIN</option><option>SCHOOL_VIEWER</option><option>GOV_ADMIN</option></select></div><button class="btn p" id="nb">建立</button><button class="btn a" id="pv">為已填代號學校批次建立帳號</button><button class="btn w" id="rs-all-sch">🔑 全部學校密碼重設為 1234</button></div></div>' +
-      '<div class="card"><h3>帳號清單</h3><div style="overflow:auto"><table class="t"><tr><th>帳號</th><th>角色</th><th>名稱</th><th>需改密碼</th><th>最近登入</th><th></th></tr>' +
+    var schActive = rows.filter(function (a) { return a.role === 'SCHOOL_VIEWER' && a.active === 'TRUE'; });
+    var filledCnt = schActive.filter(function (a) { return a.email; }).length;
+    $('main').innerHTML = '<div class="card"><h3>新增帳號</h3><div class="row"><div><label>帳號</label><input id="na" placeholder="ZR-13 或 6 碼學校代號"></div><div><label>名稱</label><input id="nn"></div><div><label>角色</label><select id="nr"><option>DRIVER</option><option>VENDOR_ADMIN</option><option>SCHOOL_VIEWER</option><option>GOV_ADMIN</option></select></div><button class="btn p" id="nb">建立</button><button class="btn a" id="pv">為已填代號學校批次建立帳號</button><button class="btn w" id="rs-all-sch">🔑 全部學校密碼重設為 1234</button><button class="btn" id="exp-em">📧 匯出學校 Email（已填 ' + filledCnt + '/' + schActive.length + '）</button></div></div>' +
+      '<div class="card"><h3>帳號清單</h3><div style="overflow:auto"><table class="t"><tr><th>帳號</th><th>角色</th><th>名稱</th><th>聯絡 Email</th><th>需改密碼</th><th>最近登入</th><th></th></tr>' +
       rows.map(function (a) {
         var canImp = a.role !== 'GOV_ADMIN' && a.active === 'TRUE';
-        return '<tr><td>' + h(a.account) + '</td><td>' + h(a.role) + '</td><td>' + h(a.name) + '</td><td>' + h(a.mustChange) + '</td><td>' + h(a.lastLogin) + '</td><td style="white-space:nowrap"><button class="btn s" data-r="' + h(a.account) + '">重置密碼</button>' +
+        return '<tr><td>' + h(a.account) + '</td><td>' + h(a.role) + '</td><td>' + h(a.name) + '</td><td style="font-size:12px">' + (a.email ? h(a.email) : '<span style="color:var(--mu)">—</span>') + '</td><td>' + h(a.mustChange) + '</td><td>' + h(a.lastLogin) + '</td><td style="white-space:nowrap"><button class="btn s" data-r="' + h(a.account) + '">重置密碼</button>' +
           (canImp ? ' <button class="btn s a" data-imp="' + h(a.account) + '" data-role="' + h(a.role) + '">🎭 模擬</button>' : '') + '</td></tr>';
       }).join('') + '</table></div></div>';
     var show = function (r) { modal('<b>' + h(r.account) + ' 初始密碼（僅顯示一次，請立即抄錄並安全交付）</b><div style="font-size:26px;font-weight:900;margin:14px 0;letter-spacing:2px">' + h(r.initialPassword) + '</div><button class="btn" onclick="closeModal();viewAccounts()">關閉</button>'); };
@@ -1664,6 +1735,15 @@ function viewAccounts() {
     $('rs-all-sch').onclick = function () {
       if (!confirm('確定將「所有學校帳號」的密碼全部重設為 1234（下次登入須強制改密碼）？')) return;
       call('resetAllSchoolPasswords').then(function (r) { toast('已將 ' + r.count + ' 所學校密碼重設為 1234'); viewAccounts(); }, function (e) { toast(msg(e), true); });
+    };
+    $('exp-em').onclick = function () {
+      var csv = '\uFEFF學校代號,學校名稱,聯絡Email,首次改密狀態,最近登入\n' + schActive.map(function (a) {
+        return [csvCell(a.account), csvCell(a.name), csvCell(a.email || ''), csvCell(a.mustChange === 'FALSE' ? '已完成' : '尚未登入改密'), csvCell(a.lastLogin || '')].join(',');
+      }).join('\n');
+      var el = document.createElement('a');
+      el.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+      el.download = 'TCFW-116_各校承辦人Email名單_' + todayStr().replace(/-/g, '') + '.csv';
+      el.click();
     };
     $('main').querySelectorAll('button[data-r]').forEach(function (b) { b.onclick = function () { if (confirm('重置 ' + b.dataset.r + ' 的密碼？')) call('resetPassword', { account: b.dataset.r }).then(show, function (e) { toast(msg(e), true); }); }; });
     $('main').querySelectorAll('button[data-imp]').forEach(function (b) {
