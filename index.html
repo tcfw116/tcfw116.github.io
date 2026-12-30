@@ -2086,10 +2086,11 @@ function viewRouteProgress() {
     var cpHtml = '';
     if (r.campaign && r.campaign.active) {
       var cp = r.campaign;
+      var impRO = !!(S.user && S.user.impersonating && S.user.impReadOnly !== false);
       var cpStatus = cp.qualified ? ('🎉 已達本週抽獎資格！（' + cp.days + ' / ' + cp.minDays + ' 天）') : ('本週已打卡 <b>' + cp.days + ' / ' + cp.minDays + ' 天</b>（滿 ' + cp.minDays + ' 天即可參加本週抽獎）');
       cpHtml = '<div id="cp-box" style="margin-top:8px;padding:10px 12px;border-radius:10px;background:' + (cp.qualified ? 'var(--gl)' : '#fff8e1') + ';border:1px solid ' + (cp.qualified ? '#a5d6a7' : '#ffe082') + ';display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px">' +
         '<div style="font-size:13px"><b>☕ ' + h(cp.label) + '｜看進度抽精品咖啡（每週 5 位）</b><div style="font-size:12px;color:var(--tx);margin-top:2px" id="cp-st">' + cpStatus + '</div></div>' +
-        '<button type="button" class="btn ' + (cp.checkedToday ? 's' : 'w') + '" id="cp-go"' + ((cp.checkedToday || (S.user && S.user.impersonating)) ? ' disabled' : '') + '>' + (cp.checkedToday ? '✅ 今日已打卡' : (S.user && S.user.impersonating ? '模擬檢視不可打卡' : '☕ 看進度抽精品咖啡')) + '</button></div>';
+        '<button type="button" class="btn ' + (cp.checkedToday ? 's' : 'w') + '" id="cp-go"' + ((cp.checkedToday || impRO) ? ' disabled' : '') + '>' + (cp.checkedToday ? '✅ 今日已打卡' : (impRO ? '唯讀模擬不可打卡' : '☕ 看進度抽精品咖啡')) + '</button></div>';
     }
     $('main').innerHTML = '<div class="card">' +
       '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px">' +
@@ -2118,7 +2119,7 @@ function viewRouteProgress() {
           '<div style="margin-top:4px;font-size:12px">' + statePill(s) + ' <span style="margin-left:6px;color:var(--tx)">' + (s.time ? (s.state === 'INCIDENT' ? '通報時間 ' : '完成時間 ') + '<b>' + h(s.time) + '</b>' : '尚未清運') + '</span></div></div></div>';
       }).join('') || '<div style="color:var(--mu)">無學校資料</div>') + '</div></div>';
     $('rt-ref').onclick = viewRouteProgress;
-    if ($('cp-go') && r.campaign && !r.campaign.checkedToday && !(S.user && S.user.impersonating)) {
+    if ($('cp-go') && r.campaign && !r.campaign.checkedToday && !(S.user && S.user.impersonating && S.user.impReadOnly !== false)) {
       $('cp-go').onclick = function () {
         var b = $('cp-go'); b.disabled = true; b.textContent = '打卡中…';
         call('campaignCheckin', {}).then(function (cp) {
