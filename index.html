@@ -577,7 +577,7 @@ function viewDriver() {
     '<div id="vload-box"></div>' +
     '<div id="drv-cfg" class="card" style="display:none;padding:10px;margin-bottom:8px"><div><label>今日執勤車號（白名單）</label><div style="display:flex;gap:6px;align-items:center"><select id="car" style="flex:1;min-width:0">' + veh.map(function (v) { return '<option' + (v === D.car ? ' selected' : '') + '>' + h(v) + '</option>'; }).join('') + '</select><button type="button" class="btn w" id="unload-btn" style="white-space:nowrap;padding:8px 10px;font-size:14px">🏭 卸載清空</button></div></div>' +
     '<div id="vload-cfg" style="margin-top:6px"></div>' +
-    '<div style="margin-top:6px"><label>清運路線篩選（依廠商規劃順序）</label><div class="chips" id="rchips"></div></div>' +
+    '<div style="margin-top:6px"><label>清運路線篩選（依廠商規劃順序）</label><select id="rchips" style="width:100%"></select></div>' +
     '<div style="margin-top:6px"><label>清運學校　<span id="gpsst" style="color:var(--mu)"></span></label><select id="sch" style="width:100%"></select></div>' +
     '<label style="display:flex;align-items:center;gap:6px;margin-top:8px;cursor:pointer;font-size:13px;color:var(--tx);font-weight:600"><input type="checkbox" id="gps-prompt-on"' + (nearPromptOn() ? ' checked' : '') + '> 靠近學校自動跳出切換確認框（GPS 180m 內）</label></div>' +
     '<div class="card" style="padding:11px;margin-bottom:0">' +
@@ -659,16 +659,35 @@ function renderDrvBar() {
   if ($('drv-bar-r')) $('drv-bar-r').textContent = (D.car || '未選車') + ltxt;
 }
 function renderRouteChips() {
-  var opts = [['', '全部'], ['第一路線', '一線(屯)'], ['第二路線', '二線(山)'], ['第三路線', '三線(南)'], ['第四路線', '四線(海)']];
-  $('rchips').innerHTML = opts.map(function (o) {
-    return '<button data-r="' + o[0] + '" class="' + (D.route === o[0] ? 'on' : '') + '">' + o[1] + '</button>';
-  }).join('');
-  $('rchips').querySelectorAll('button').forEach(function (b) {
-    b.onclick = function () {
-      D.route = b.dataset.r; if (!(S.user && S.user.impersonating)) localStorage.setItem('tcfw_route', D.route);
-      renderRouteChips(); renderSchoolOpts(true); renderDrvBar();
-    };
+  var sel = $('rchips'); if (!sel) return;
+  var std = ['第一路線', '第二路線', '第三路線', '第四路線'];
+  var cnt = {};
+  var schools = (S.boot && S.boot.schools) || [];
+  schools.forEach(function (s) {
+    if (s.route) cnt[s.route] = (cnt[s.route] || 0) + 1;
   });
+  var names = Object.keys(cnt).sort(function (a, b) {
+    var ia = std.indexOf(a), ib = std.indexOf(b);
+    if (ia >= 0 && ib >= 0) return ia - ib;
+    if (ia >= 0) return -1;
+    if (ib >= 0) return 1;
+    return a.localeCompare(b, 'zh-Hant');
+  });
+  if (D.route && !cnt[D.route]) {
+    D.route = '';
+    if (!(S.user && S.user.impersonating)) localStorage.setItem('tcfw_route', '');
+  }
+  var opts = [['', '全部路線（' + schools.length + ' 校）']].concat(names.map(function (rt) {
+    return [rt, rt + '（' + cnt[rt] + ' 校）'];
+  }));
+  sel.innerHTML = opts.map(function (o) {
+    return '<option value="' + h(o[0]) + '"' + (D.route === o[0] ? ' selected' : '') + '>' + h(o[1]) + '</option>';
+  }).join('');
+  sel.onchange = function () {
+    D.route = this.value;
+    if (!(S.user && S.user.impersonating)) localStorage.setItem('tcfw_route', D.route);
+    renderSchoolOpts(true); renderDrvBar();
+  };
 }
 function driverSpecs() {
   var s = S.boot && S.boot.bucketSpecs;
@@ -692,6 +711,16 @@ function checkSpecVer(v) {
     if ($('chips')) { renderChips(true); renderCalc(); toast('桶規資料已由廠商更新'); }
     D._specBusy = 0;
   }, function () { D._specBusy = 0; });
+}
+/** 偵測廠商內勤調整路線後，司機端自動重新載入 */
+function checkRouteVer(v) {
+  if (!v || !S.boot || !S.boot.routeVersion || v === S.boot.routeVersion || D._routeBusy) return;
+  D._routeBusy = 1;
+  call('bootstrap').then(function (b) {
+    S.boot.schools = b.schools; S.boot.routes = b.routes; S.boot.routeVersion = b.routeVersion;
+    if ($('rchips')) { renderRouteChips(); renderSchoolOpts(); renderDrvBar(); toast('路線順序已由廠商更新'); }
+    D._routeBusy = 0;
+  }, function () { D._routeBusy = 0; });
 }
 function renderSchoolOpts(forcePick) {
   var list = S.boot.schools.slice();
@@ -927,6 +956,7 @@ async function flushQueue() {
         if (rec.vehicleLoad && rec.vehicleLoad.plate === D.car) D.load = rec.vehicleLoad;
         if (rec.warn) toast('⚠️ ' + rec.warn, true);
         checkSpecVer(rec.specVersion);
+        checkRouteVer(rec.routeVersion);
       } catch (e) {
         if (isSrvErr(e) && !AUTH_ERR.test(msg(e))) {
           markQErr(item.clientId, msg(e)); did = true;
@@ -970,7 +1000,7 @@ setInterval(function () { if (S.user && S.user.role === 'DRIVER' && !S.user.impe
 function loadVehicleLoad() {
   if (!D.car || !$('vload-box')) return;
   call('vehicleLoad', { plate: D.car }).then(function (ld) {
-    D.load = ld; renderVehicleLoad(); checkSpecVer(ld.specVersion);
+    D.load = ld; renderVehicleLoad(); checkSpecVer(ld.specVersion); checkRouteVer(ld.routeVersion);
   }, function () { /* ignore */ });
 }
 function renderVehicleLoad() {
