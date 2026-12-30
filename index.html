@@ -2219,10 +2219,11 @@ function viewGovOps() {
               if (c0) { c0.t = 's'; c0.z = '@'; }
             }
             ws['!cols'] = [{ wch: 12 }, { wch: 16 }, { wch: 14 }, { wch: 18 }, { wch: 36 }];
-            X.utils.book_append_sheet(wb, ws, w.id === 'W1' ? '第1週_1160104-0108' : '第2週_1160111-0115');
+            var shName = w.id === 'W0' ? '試辦週_1151230-1231' : (w.id === 'W1' ? '第1週_1160104-0108' : '第2週_1160111-0115');
+            X.utils.book_append_sheet(wb, ws, shName);
           });
           X.writeFile(wb, 'TCFW-116_看進度抽精品咖啡_達標名單_' + todayStr().replace(/-/g, '') + '.xlsx');
-          toast('已匯出兩週活動統計 Excel');
+          toast('已匯出活動統計 Excel');
         }, function (e) { toast(msg(e), true); }).finally(function () {
           if ($('cp-exp')) { $('cp-exp').disabled = false; $('cp-exp').textContent = '📊 匯出達標名單 Excel'; }
         });
