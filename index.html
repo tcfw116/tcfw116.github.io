@@ -1569,7 +1569,11 @@ function vmRenderRoutes() {
   }).slice().sort(function (a, b) {
     return (String(a.route || '') + String(a.routeCode || '')).localeCompare(String(b.route || '') + String(b.routeCode || ''), 'zh-Hant') || (Number(a.item) - Number(b.item));
   });
-  $('vm-body').innerHTML = '<div class="card"><div class="row" style="justify-content:space-between"><div><label>篩選路線</label><select id="vm-rf">' +
+  $('vm-body').innerHTML =
+    '<div class="card" id="rp-card"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px">' +
+    '<b>📋 路線版本／方案切換</b><span style="font-size:12px;color:var(--mu)">建議先將現行路線另存為基準版；套用前系統會自動保留一份還原快照</span></div>' +
+    '<div id="rp-bar" style="font-size:13px;color:var(--mu)">載入方案中…</div></div>' +
+    '<div class="card"><div class="row" style="justify-content:space-between"><div><label>篩選路線</label><select id="vm-rf">' +
     '<option value="">全部學校（' + S.boot.schools.length + '）</option>' +
     stdRoutes.map(function (r) { return '<option value="' + r + '"' + (V.mRoute === r ? ' selected' : '') + '>' + r + '</option>'; }).join('') +
     '<option value="__NONE__"' + (V.mRoute === '__NONE__' ? ' selected' : '') + '>未設定路線</option></select></div>' +
@@ -1584,6 +1588,91 @@ function vmRenderRoutes() {
         extra + '<option value="__CUSTOM__">＋ 自訂路線…</option></select></td>' +
         '<td><input class="vm-rc" value="' + h(s.routeCode || '') + '" placeholder="例：屯001" style="width:100px"></td></tr>';
     }).join('') || '<tr><td colspan="4" style="color:var(--mu)">無符合學校</td></tr>') + '</table></div></div>';
+
+  var drawPlanBar = function (plans) {
+    var bar = $('rp-bar'); if (!bar) return;
+    plans = plans || [];
+    V.routePlans = plans;
+    var selId = V.rpSel && plans.some(function (x) { return x.id === V.rpSel; }) ? V.rpSel : (plans[0] ? plans[0].id : '');
+    V.rpSel = selId;
+    var curPlan = plans.filter(function (x) { return x.id === selId; })[0] || null;
+    bar.innerHTML = '<div class="row" style="align-items:flex-end;gap:8px">' +
+      '<div style="flex:1;min-width:210px"><label>已存路線方案（共 ' + plans.length + ' 組）</label>' +
+      '<select id="rp-sel" style="width:100%">' +
+      (plans.length ? plans.map(function (pl) {
+        return '<option value="' + h(pl.id) + '"' + (pl.id === selId ? ' selected' : '') + '>' + h(pl.name) + '（' + pl.schoolCount + ' 校）</option>';
+      }).join('') : '<option value="">（尚未建立任何路線方案）</option>') +
+      '</select></div>' +
+      '<button type="button" class="btn a s" id="rp-save">📥 另存目前路線為方案</button>' +
+      '<button type="button" class="btn w s" id="rp-apply"' + (curPlan ? '' : ' disabled') + '>🚀 套用此方案</button>' +
+      '<button type="button" class="btn d s" id="rp-del"' + ((!curPlan || curPlan.isAutoBackup) ? ' disabled' : '') + '>🗑️ 刪除</button></div>' +
+      (curPlan ? '<div style="font-size:12px;color:var(--mu);margin-top:6px">分佈：' + h(curPlan.routeSummary || '—') +
+        (curPlan.note ? '｜備註：' + h(curPlan.note) : '') +
+        '｜更新：' + h(curPlan.updatedAt || '—') + '（' + h(curPlan.updatedBy || '') + '）</div>' : '');
+
+    $('rp-sel').onchange = function () { V.rpSel = this.value; drawPlanBar(plans); };
+    $('rp-save').onclick = function () {
+      var m = modal('<h3>📥 另存目前路線為方案</h3>' +
+        '<div style="font-size:12px;color:var(--mu);margin-bottom:8px">將儲存系統目前「已生效」的全部啟用學校路線與站序；若剛修改下方表格，請先點「儲存路線變更」。</div>' +
+        '<label>方案名稱（必填，最多 40 字）</label><input id="rps-name" placeholder="例：116學期正式版、寒假併線版" style="width:100%;margin-bottom:8px" maxlength="40">' +
+        '<label>備註（選填）</label><input id="rps-note" placeholder="例：4 車常態順序／1月下旬寒假用" style="width:100%;margin-bottom:12px" maxlength="120">' +
+        '<div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" onclick="closeModal()">取消</button><button class="btn p" id="rps-ok">儲存方案</button></div>');
+      $('rps-name').focus();
+      $('rps-ok').onclick = function () {
+        var nm = $('rps-name').value.trim(), nt = $('rps-note').value.trim();
+        if (!nm) return toast('請輸入方案名稱', true);
+        var dup = plans.some(function (pl) { return !pl.isAutoBackup && pl.name === nm; });
+        if (dup && !confirm('方案名稱「' + nm + '」已存在，確定要覆寫更新嗎？')) return;
+        $('rps-ok').disabled = true; $('rps-ok').textContent = '儲存中…';
+        call('saveRoutePlan', { name: nm, note: nt, overwrite: dup }).then(function (list) {
+          closeModal();
+          var hit = list.filter(function (pl) { return !pl.isAutoBackup && pl.name === nm; })[0];
+          if (hit) V.rpSel = hit.id;
+          toast('已儲存路線方案「' + nm + '」');
+          drawPlanBar(list);
+        }, function (e) { toast(msg(e), true); $('rps-ok').disabled = false; $('rps-ok').textContent = '儲存方案'; });
+      };
+    };
+    if (curPlan) {
+      $('rp-apply').onclick = function () {
+        var pMap = {}; (curPlan.items || []).forEach(function (it) { pMap[it.schoolCode] = it; });
+        var diff = 0, miss = 0;
+        S.boot.schools.forEach(function (s) {
+          var hit = pMap[s.schoolCode];
+          if (!hit) { miss++; return; }
+          if (String(s.route || '') !== String(hit.route || '') || String(s.routeCode || '') !== String(hit.routeCode || '')) diff++;
+        });
+        var msgTxt = '確定要套用路線方案「' + curPlan.name + '」嗎？\n\n' +
+          '• 預計異動：' + diff + ' 所學校之路線／站序' +
+          (miss ? '\n• 另有 ' + miss + ' 所學校未包含於此方案（將維持原設定）' : '') +
+          '\n• 套用後司機端、學校進度與公開看板將立即生效' +
+          (curPlan.isAutoBackup ? '' : '\n• 系統將先自動備份目前路線為「［自動備份］套用前快照」') +
+          '\n\n建議於每日出車前或收運結束後切換。';
+        if (!confirm(msgTxt)) return;
+        var btn = $('rp-apply'); btn.disabled = true; btn.textContent = '套用中…';
+        call('applyRoutePlan', { id: curPlan.id }).then(function (res) {
+          if (res && res.schools) S.boot.schools = res.schools;
+          if (res && res.plans) V.routePlans = res.plans;
+          toast('已套用「' + res.planName + '」（異動 ' + res.changed + ' 校' + (res.skippedNew ? '，' + res.skippedNew + ' 校未在方案內維持原狀' : '') + '）');
+          vmRenderRoutes();
+        }, function (e) { toast(msg(e), true); btn.disabled = false; btn.textContent = '🚀 套用此方案'; });
+      };
+    }
+    if (curPlan && !curPlan.isAutoBackup) {
+      $('rp-del').onclick = function () {
+        if (!confirm('確定要刪除路線方案「' + curPlan.name + '」嗎？刪除後無法復原（不影響現行路線）。')) return;
+        $('rp-del').disabled = true;
+        call('deleteRoutePlan', { id: curPlan.id }).then(function (list) {
+          V.rpSel = '';
+          toast('已刪除方案「' + curPlan.name + '」');
+          drawPlanBar(list);
+        }, function (e) { toast(msg(e), true); $('rp-del').disabled = false; });
+      };
+    }
+  };
+  if (V.routePlans) drawPlanBar(V.routePlans);
+  call('listRoutePlans').then(drawPlanBar, function (e) { if ($('rp-bar')) $('rp-bar').textContent = '方案載入失敗：' + msg(e); });
+
   $('vm-rf').onchange = function () { V.mRoute = this.value; vmRenderRoutes(); };
   $('vm-body').querySelectorAll('select.vm-rs').forEach(function (sel) {
     sel.onchange = function () {
