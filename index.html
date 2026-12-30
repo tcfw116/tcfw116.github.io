@@ -1590,6 +1590,16 @@ function vmRenderVehicles() {
     });
   }, function (e) { $('vm-body').innerHTML = '<div class="card">' + h(msg(e)) + '</div>'; });
 }
+function loadXlsxLib() {
+  if (typeof XLSX !== 'undefined') return Promise.resolve(XLSX);
+  return new Promise(function (ok, ng) {
+    var sc = document.createElement('script');
+    sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+    sc.onload = function () { typeof XLSX !== 'undefined' ? ok(XLSX) : ng(new Error('Excel 元件載入失敗')); };
+    sc.onerror = function () { ng(new Error('無法載入 Excel 元件（請確認可連線 cdnjs）')); };
+    document.head.appendChild(sc);
+  });
+}
 function vmRenderRoutes() {
   V.mRoute = V.mRoute != null ? V.mRoute : '';
   var stdRoutes = ['第一路線', '第二路線', '第三路線', '第四路線'];
@@ -1708,16 +1718,7 @@ function vmRenderRoutes() {
   call('listRoutePlans').then(drawPlanBar, function (e) { if ($('rp-bar')) $('rp-bar').textContent = '方案載入失敗：' + msg(e); });
 
   $('vm-rf').onchange = function () { V.mRoute = this.value; vmRenderRoutes(); };
-  var loadXlsx = function () {
-    if (typeof XLSX !== 'undefined') return Promise.resolve(XLSX);
-    return new Promise(function (ok, ng) {
-      var sc = document.createElement('script');
-      sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
-      sc.onload = function () { typeof XLSX !== 'undefined' ? ok(XLSX) : ng(new Error('Excel 元件載入失敗')); };
-      sc.onerror = function () { ng(new Error('無法載入 Excel 元件（請確認可連線 cdnjs）')); };
-      document.head.appendChild(sc);
-    });
-  };
+  var loadXlsx = loadXlsxLib;
   $('vm-exp').onclick = function () {
     var btn = $('vm-exp'); btn.disabled = true; btn.textContent = '匯出中…';
     loadXlsx().then(function (X) {
@@ -2082,6 +2083,14 @@ function viewRouteProgress() {
       if (s.state === 'INCIDENT') return '<span class="pill pw">⚠️ ' + h(s.incidentLabel || '異常') + '</span>';
       return '<span class="pill" style="background:#f1f5f9;color:#64748b">待清運</span>';
     };
+    var cpHtml = '';
+    if (r.campaign && r.campaign.active) {
+      var cp = r.campaign;
+      var cpStatus = cp.qualified ? ('🎉 已達本週抽獎資格！（' + cp.days + ' / ' + cp.minDays + ' 天）') : ('本週已打卡 <b>' + cp.days + ' / ' + cp.minDays + ' 天</b>（滿 ' + cp.minDays + ' 天即可參加本週抽獎）');
+      cpHtml = '<div id="cp-box" style="margin-top:8px;padding:10px 12px;border-radius:10px;background:' + (cp.qualified ? 'var(--gl)' : '#fff8e1') + ';border:1px solid ' + (cp.qualified ? '#a5d6a7' : '#ffe082') + ';display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px">' +
+        '<div style="font-size:13px"><b>☕ ' + h(cp.label) + '｜看進度抽精品咖啡（每週 5 位）</b><div style="font-size:12px;color:var(--tx);margin-top:2px" id="cp-st">' + cpStatus + '</div></div>' +
+        '<button type="button" class="btn ' + (cp.checkedToday ? 's' : 'w') + '" id="cp-go"' + ((cp.checkedToday || (S.user && S.user.impersonating)) ? ' disabled' : '') + '>' + (cp.checkedToday ? '✅ 今日已打卡' : (S.user && S.user.impersonating ? '模擬檢視不可打卡' : '☕ 看進度抽精品咖啡')) + '</button></div>';
+    }
     $('main').innerHTML = '<div class="card">' +
       '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px">' +
       '<div><b style="font-size:16px">🚚 ' + h(r.route) + ' 今日清運進度</b> <span style="font-size:12px;color:var(--mu)">（' + roc(r.date) + '｜更新 ' + h(r.updatedAt) + '）</span></div>' +
@@ -2092,7 +2101,7 @@ function viewRouteProgress() {
       '<span class="pill pg">已收運 ' + sum.done + '</span><span class="pill pb">停餐 ' + sum.zero + '</span><span class="pill" style="background:#f1f5f9;color:#475569">待清運 ' + sum.pending + '</span></div>' +
       '<div class="pbar"><i style="width:' + pct + '%"></i></div>' +
       (selfMsg ? '<div class="banner ' + (self && (self.state === 'PENDING' || self.state === 'INCIDENT') ? 'dr' : 'ok') + '" style="margin:8px 0 0;padding:8px 12px;font-size:13px">' + selfMsg + '</div>' : '') +
-      '</div>' +
+      cpHtml + '</div>' +
       '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><h3 style="margin:0">同路線學校清單（共 ' + r.schools.length + ' 校）</h3>' +
       (self ? '<button class="btn s rt-cards" id="rt-loc">🎯 捲動至本校</button>' : '') + '</div>' +
       '<div class="rt-tbl" style="overflow:auto"><table class="t"><tr><th>站序</th><th>學校</th><th>去化情形</th><th>完成時間</th></tr>' +
@@ -2109,6 +2118,15 @@ function viewRouteProgress() {
           '<div style="margin-top:4px;font-size:12px">' + statePill(s) + ' <span style="margin-left:6px;color:var(--tx)">' + (s.time ? (s.state === 'INCIDENT' ? '通報時間 ' : '完成時間 ') + '<b>' + h(s.time) + '</b>' : '尚未清運') + '</span></div></div></div>';
       }).join('') || '<div style="color:var(--mu)">無學校資料</div>') + '</div></div>';
     $('rt-ref').onclick = viewRouteProgress;
+    if ($('cp-go') && r.campaign && !r.campaign.checkedToday && !(S.user && S.user.impersonating)) {
+      $('cp-go').onclick = function () {
+        var b = $('cp-go'); b.disabled = true; b.textContent = '打卡中…';
+        call('campaignCheckin', {}).then(function (cp) {
+          toast(cp.qualified ? '🎉 今日已打卡！已達本週抽獎資格' : ('✅ 今日已打卡（本週 ' + cp.days + ' / ' + cp.minDays + ' 天）'));
+          viewRouteProgress();
+        }, function (e) { toast(msg(e), true); b.disabled = false; b.textContent = '☕ 看進度抽精品咖啡'; });
+      };
+    }
     if ($('rt-loc')) $('rt-loc').onclick = function () { var el = $('rt-self-card'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
   }, function (e) { $('main').innerHTML = '<div class="card"><div class="banner bad">' + h(msg(e)) + '</div></div>'; });
 }
@@ -2142,8 +2160,8 @@ function notifyAheadLabel(v) {
 }
 function viewGovOps() {
   $('main').innerHTML = '<div class="card">載入營運控制面板中…</div>';
-  Promise.all([call('listAccounts'), call('notifyStatus').catch(function () { return null; })]).then(function (res) {
-    var rows = res[0] || [], ns = res[1];
+  Promise.all([call('listAccounts'), call('notifyStatus').catch(function () { return null; }), call('campaignStats').catch(function () { return null; })]).then(function (res) {
+    var rows = res[0] || [], ns = res[1], cs = res[2];
     var schActive = rows.filter(function (a) { return a.role === 'SCHOOL_VIEWER' && a.active === 'TRUE'; });
     var totalSch = schActive.length || 1;
     var changedCnt = schActive.filter(function (a) { return a.mustChange === 'FALSE'; }).length;
@@ -2175,7 +2193,41 @@ function viewGovOps() {
         '<button class="btn s" id="nt-log">📋 發送紀錄（' + (ns.recent ? ns.recent.length : 0) + '）</button>' +
         '</div><div style="font-size:12px;color:var(--mu);margin-top:6px">※ 若已改由另一組 Gmail 獨立寄信腳本派發，主系統排程請維持「未啟用」；「📋 發送紀錄」會同步顯示獨立腳本的寄出狀態。</div></div>';
     }
-    $('main').innerHTML = readyCard + bfCard + notifyCard;
+    var cpCard = '';
+    if (cs && cs.weeks) {
+      cpCard = '<div class="card"><h3>☕ 看進度抽精品咖啡（活動統計與資格匯出）</h3><div class="row" style="align-items:center;gap:12px">' +
+        cs.weeks.map(function (w) {
+          return '<span><b>' + h(w.label) + '</b>：打卡 ' + w.checkedSchools + ' 校｜<span class="pill ' + (w.qualifiedSchools ? 'pg' : 'pb') + '">達標 ' + w.qualifiedSchools + ' 校</span></span>';
+        }).join('') +
+        '<button class="btn s a" id="cp-exp">📊 匯出達標名單 Excel</button>' +
+        '</div><div style="font-size:12px;color:var(--mu);margin-top:6px">※ 每校每日於「🚚 今日路線進度」限打卡 1 次，每週累計 ≥ 2 天具抽獎資格（每週抽 5 位）。</div></div>';
+    }
+    $('main').innerHTML = readyCard + cpCard + bfCard + notifyCard;
+    if ($('cp-exp') && cs) {
+      $('cp-exp').onclick = function () {
+        var btn = $('cp-exp'); btn.disabled = true; btn.textContent = '匯出中…';
+        loadXlsxLib().then(function (X) {
+          var wb = X.utils.book_new();
+          cs.weeks.forEach(function (w) {
+            var aoa = [['學校代號', '學校名稱', '累計打卡天數', '是否達標（≥' + w.minDays + '天）', '打卡日期明細']];
+            w.rows.forEach(function (r) {
+              aoa.push([String(r.schoolCode), String(r.short), r.days, r.qualified ? '是（具抽獎資格）' : '否', r.dates.map(roc).join('、')]);
+            });
+            var ws = X.utils.aoa_to_sheet(aoa);
+            for (var ri = 1; ri <= w.rows.length; ri++) {
+              var c0 = ws[X.utils.encode_cell({ r: ri, c: 0 })];
+              if (c0) { c0.t = 's'; c0.z = '@'; }
+            }
+            ws['!cols'] = [{ wch: 12 }, { wch: 16 }, { wch: 14 }, { wch: 18 }, { wch: 36 }];
+            X.utils.book_append_sheet(wb, ws, w.id === 'W1' ? '第1週_1160104-0108' : '第2週_1160111-0115');
+          });
+          X.writeFile(wb, 'TCFW-116_看進度抽精品咖啡_達標名單_' + todayStr().replace(/-/g, '') + '.xlsx');
+          toast('已匯出兩週活動統計 Excel');
+        }, function (e) { toast(msg(e), true); }).finally(function () {
+          if ($('cp-exp')) { $('cp-exp').disabled = false; $('cp-exp').textContent = '📊 匯出達標名單 Excel'; }
+        });
+      };
+    }
     $('cp-unready').onclick = function () {
       if (!notChanged.length) return toast('🎉 所有啟用學校皆已完成首次改密！');
       var txt = '【TCFW-116 尚未完成首次登入改密學校（共 ' + notChanged.length + ' 校）】\n' + notChanged.map(function (a, i) { return (i + 1) + '. ' + a.account + ' ' + a.name; }).join('\n');
