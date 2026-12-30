@@ -1577,7 +1577,11 @@ function vmRenderRoutes() {
     '<option value="">全部學校（' + S.boot.schools.length + '）</option>' +
     stdRoutes.map(function (r) { return '<option value="' + r + '"' + (V.mRoute === r ? ' selected' : '') + '>' + r + '</option>'; }).join('') +
     '<option value="__NONE__"' + (V.mRoute === '__NONE__' ? ' selected' : '') + '>未設定路線</option></select></div>' +
-    '<button class="btn p" id="vm-rsave">💾 儲存路線變更</button></div></div>' +
+    '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
+    '<button type="button" class="btn s" id="vm-exp">📤 匯出 Excel</button>' +
+    '<button type="button" class="btn s a" id="vm-imp">📥 匯入 Excel</button>' +
+    '<input type="file" id="vm-imp-file" accept=".xlsx,.xls" style="display:none">' +
+    '<button class="btn p" id="vm-rsave">💾 儲存路線變更</button></div></div></div>' +
     '<div class="card"><div style="overflow:auto"><table class="t"><tr><th>分區（項次）</th><th>學校</th><th>路線車次</th><th>站序代碼</th></tr>' +
     (schools.map(function (s) {
       var cur = s.route || '';
@@ -1674,6 +1678,95 @@ function vmRenderRoutes() {
   call('listRoutePlans').then(drawPlanBar, function (e) { if ($('rp-bar')) $('rp-bar').textContent = '方案載入失敗：' + msg(e); });
 
   $('vm-rf').onchange = function () { V.mRoute = this.value; vmRenderRoutes(); };
+  var loadXlsx = function () {
+    if (typeof XLSX !== 'undefined') return Promise.resolve(XLSX);
+    return new Promise(function (ok, ng) {
+      var sc = document.createElement('script');
+      sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+      sc.onload = function () { typeof XLSX !== 'undefined' ? ok(XLSX) : ng(new Error('Excel 元件載入失敗')); };
+      sc.onerror = function () { ng(new Error('無法載入 Excel 元件（請確認可連線 cdnjs）')); };
+      document.head.appendChild(sc);
+    });
+  };
+  $('vm-exp').onclick = function () {
+    var btn = $('vm-exp'); btn.disabled = true; btn.textContent = '匯出中…';
+    loadXlsx().then(function (X) {
+      var all = S.boot.schools.slice().sort(function (a, b) {
+        return (String(a.route || '') + String(a.routeCode || '')).localeCompare(String(b.route || '') + String(b.routeCode || ''), 'zh-Hant') || (Number(a.item) - Number(b.item));
+      });
+      var aoa = [['學校代號', '分區', '學校名稱', '路線車次', '站序代碼']];
+      all.forEach(function (s) {
+        aoa.push([String(s.schoolCode || ''), String(s.zone || ''), String(s.short || s.name || ''), String(s.route || ''), String(s.routeCode || '')]);
+      });
+      var ws = X.utils.aoa_to_sheet(aoa);
+      for (var r = 1; r <= all.length; r++) {
+        var cell = ws[X.utils.encode_cell({ r: r, c: 0 })];
+        if (cell) { cell.t = 's'; cell.z = '@'; }
+      }
+      ws['!cols'] = [{ wch: 12 }, { wch: 8 }, { wch: 16 }, { wch: 14 }, { wch: 12 }];
+      var wb = X.utils.book_new();
+      X.utils.book_append_sheet(wb, ws, '路線安排');
+      X.writeFile(wb, 'TCFW-116_路線安排_' + todayStr().replace(/-/g, '') + '.xlsx');
+      toast('已匯出 ' + all.length + ' 校路線 Excel');
+    }, function (e) { toast(msg(e), true); }).finally(function () {
+      if ($('vm-exp')) { $('vm-exp').disabled = false; $('vm-exp').textContent = '📤 匯出 Excel'; }
+    });
+  };
+  $('vm-imp').onclick = function () { $('vm-imp-file').value = ''; $('vm-imp-file').click(); };
+  $('vm-imp-file').onchange = function (ev) {
+    var file = ev.target.files && ev.target.files[0];
+    if (!file) return;
+    var btn = $('vm-imp'); btn.disabled = true; btn.textContent = '讀取中…';
+    loadXlsx().then(function (X) {
+      return file.arrayBuffer().then(function (buf) {
+        var wb = X.read(buf, { type: 'array' });
+        var ws = wb.Sheets[wb.SheetNames[0]];
+        var raw = X.utils.sheet_to_json(ws, { defval: '' });
+        if (!raw.length) throw new Error('Excel 工作表內無資料');
+        var pick = function (obj, keys) {
+          for (var i = 0; i < keys.length; i++) {
+            if (obj[keys[i]] !== undefined && obj[keys[i]] !== null) return String(obj[keys[i]]).trim();
+          }
+          return '';
+        };
+        var byCode = {}; S.boot.schools.forEach(function (s) { byCode[s.schoolCode] = s; });
+        var items = [], seen = {}, ignored = 0;
+        raw.forEach(function (row) {
+          var rawCode = pick(row, ['學校代號', 'schoolCode', '代號', '校碼']).replace(/\s+/g, '');
+          if (!/^\d{5,6}$/.test(rawCode)) { ignored++; return; }
+          var code = rawCode.length === 5 ? ('0' + rawCode) : rawCode;
+          if (!byCode[code]) { ignored++; return; }
+          var rt = pick(row, ['路線車次', '路線', 'route']);
+          var rc = pick(row, ['站序代碼', '站序', 'routeCode']);
+          seen[code] = { schoolCode: code, route: rt, routeCode: rc };
+        });
+        Object.keys(seen).forEach(function (k) { items.push(seen[k]); });
+        if (!items.length) throw new Error('找不到與目前啟用學校相符的「學校代號」欄位（請使用系統匯出的 Excel 格式）');
+        var diff = 0, miss = 0;
+        S.boot.schools.forEach(function (s) {
+          var it = seen[s.schoolCode];
+          if (!it) { miss++; return; }
+          if (String(s.route || '') !== it.route || String(s.routeCode || '') !== it.routeCode) diff++;
+        });
+        var cMsg = '確定要匯入「' + file.name + '」的路線設定嗎？\n\n' +
+          '• 檔案符合啟用學校：' + items.length + ' 校\n' +
+          '• 預計異動路線／站序：' + diff + ' 校' +
+          (miss ? '\n• 另有 ' + miss + ' 校未列於檔案（將維持原設定）' : '') +
+          (ignored ? '\n• 略過非啟用或無效列：' + ignored + ' 列' : '') +
+          '\n• 匯入前系統會自動保存一筆「［自動備份］套用前快照」供隨時還原';
+        if (!confirm(cMsg)) return;
+        btn.textContent = '匯入中…';
+        return call('importSchoolRoutes', { items: items, fileName: file.name }).then(function (res) {
+          if (res && res.schools) S.boot.schools = res.schools;
+          if (res && res.plans) V.routePlans = res.plans;
+          toast('匯入完成！共異動 ' + res.changed + ' 校' + (res.skippedNew ? '（' + res.skippedNew + ' 校維持原狀）' : ''));
+          vmRenderRoutes();
+        });
+      });
+    }).catch(function (e) { toast(msg(e), true); }).finally(function () {
+      if ($('vm-imp')) { $('vm-imp').disabled = false; $('vm-imp').textContent = '📥 匯入 Excel'; }
+    });
+  };
   $('vm-body').querySelectorAll('select.vm-rs').forEach(function (sel) {
     sel.onchange = function () {
       if (sel.value === '__CUSTOM__') {
