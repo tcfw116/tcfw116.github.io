@@ -1230,7 +1230,7 @@ function viewAudit() {
   }
   $('main').innerHTML = '<div class="card"><div class="row" style="align-items:flex-end">' +
     '<div><label>日期</label><input type="date" id="vd" value="' + V.date + '"></div>' +
-    '<div><label>路線</label><select id="var"><option value="">全部路線</option><option value="第一路線">第一路線(屯)</option><option value="第二路線">第二路線(山)</option><option value="第三路線">第三路線(南)</option><option value="第四路線">第四路線(海)</option></select></div>' +
+    '<div><label>路線</label><select id="var">' + routeFilterOptsHtml('', '全部路線') + '</select></div>' +
     '<div><label>學校</label>' + schoolSelect('vs', true) + '</div>' +
     '<div style="padding-bottom:6px"><label style="display:flex;align-items:center;gap:5px;margin:0;cursor:pointer"><input type="checkbox" id="vaw"' + (V.warnOnly ? ' checked' : '') + '> 只看警示 ⚠️</label></div>' +
     '<button class="btn p" id="vgo">查詢</button>' + bfBtn + '</div></div><div id="vl"></div>';
@@ -1292,7 +1292,7 @@ function exportDailyCsv(d) {
 }
 function viewStatus() {
   V.date = V.date || todayStr();
-  $('main').innerHTML = '<div class="card"><div class="row"><div><label>日期</label><input type="date" id="vd" value="' + V.date + '"></div><div><label>清運路線</label><select id="vr"><option value="">全部路線</option><option value="第一路線">第一路線(屯)</option><option value="第二路線">第二路線(山)</option><option value="第三路線">第三路線(南)</option><option value="第四路線">第四路線(海)</option></select></div><button class="btn p" id="vgo">查詢</button><button class="btn" id="vcsv">📊 匯出當日明細 CSV</button></div></div><div id="v-inc"></div><div id="v-loads"></div><div id="vl"></div>';
+  $('main').innerHTML = '<div class="card"><div class="row"><div><label>日期</label><input type="date" id="vd" value="' + V.date + '"></div><div><label>清運路線</label><select id="vr">' + routeFilterOptsHtml('', '全部路線') + '</select></div><button class="btn p" id="vgo">查詢</button><button class="btn" id="vcsv">📊 匯出當日明細 CSV</button></div></div><div id="v-inc"></div><div id="v-loads"></div><div id="vl"></div>';
   var run = function () {
     V.date = $('vd').value;
     var rt = $('vr').value;
@@ -1386,7 +1386,7 @@ function viewStatus() {
 }
 function monthPrintCardHtml() {
   return '<div class="card"><h3>匯出與列印（附表三＋附表四）</h3><div class="row" style="align-items:flex-end">' +
-    '<div><label>列印範圍</label><select id="mp-scope"><option value="ALL">全部學校</option><option value="Z:A2">分區 A2（山線）</option><option value="Z:B2">分區 B2（海線）</option><option value="Z:C2">分區 C2（屯區南側）</option><option value="Z:D2">分區 D2（城中區）</option><option value="R:第一路線">第一路線（屯）</option><option value="R:第二路線">第二路線（山）</option><option value="R:第三路線">第三路線（南）</option><option value="R:第四路線">第四路線（海）</option><option value="ONE">單一學校</option></select></div>' +
+    '<div><label>列印範圍</label><select id="mp-scope"><option value="ALL">全部學校</option><option value="Z:A2">分區 A2（山線）</option><option value="Z:B2">分區 B2（海線）</option><option value="Z:C2">分區 C2（屯區南側）</option><option value="Z:D2">分區 D2（城中區）</option>' + allRouteNames(false).map(function (r) { return '<option value="R:' + h(r) + '">' + h(r) + '</option>'; }).join('') + '<option value="ONE">單一學校</option></select></div>' +
     '<div id="mp-sch-wrap" style="display:none"><label>選擇學校</label>' + schoolSelect('mp-sch', false) + '</div>' +
     '<button class="btn a" id="pa">🖨️ 列印附表三＋附表四</button><button class="btn" id="pc">📊 匯出開票明細 CSV</button></div>' +
     '<div style="font-size:12px;color:var(--mu);margin-top:8px">未鎖帳時列印會強制壓上「草稿預覽・不得請款」浮水印；鎖帳後方可列印正式版（含防偽檢核碼與雲端照片 QR Code）。若列印視窗被瀏覽器阻擋，請允許本網站彈出視窗。</div></div>';
@@ -1600,9 +1600,32 @@ function loadXlsxLib() {
     document.head.appendChild(sc);
   });
 }
+function allRouteNames(includeEmptyStd) {
+  var std = ['第一路線', '第二路線', '第三路線', '第四路線', '第五路線'];
+  var seen = {};
+  if (includeEmptyStd) std.forEach(function (r) { seen[r] = true; });
+  ((S.boot && S.boot.schools) || []).forEach(function (s) {
+    if (s.route) seen[s.route] = true;
+  });
+  return Object.keys(seen).sort(function (a, b) {
+    var ia = std.indexOf(a), ib = std.indexOf(b);
+    if (ia >= 0 && ib >= 0) return ia - ib;
+    if (ia >= 0) return -1;
+    if (ib >= 0) return 1;
+    return a.localeCompare(b, 'zh-Hant');
+  });
+}
+function routeFilterOptsHtml(selVal, allLabel) {
+  var opts = '<option value="">' + h(allLabel || '全部路線') + '</option>';
+  allRouteNames(false).forEach(function (r) {
+    opts += '<option value="' + h(r) + '"' + (selVal === r ? ' selected' : '') + '>' + h(r) + '</option>';
+  });
+  return opts;
+}
 function vmRenderRoutes() {
   V.mRoute = V.mRoute != null ? V.mRoute : '';
-  var stdRoutes = ['第一路線', '第二路線', '第三路線', '第四路線'];
+  var activeRoutes = allRouteNames(false);
+  var stdRoutes = allRouteNames(true);
   var schools = S.boot.schools.filter(function (s) {
     if (V.mRoute === '__NONE__') return !s.route;
     return !V.mRoute || s.route === V.mRoute;
@@ -1615,7 +1638,7 @@ function vmRenderRoutes() {
     '<div id="rp-bar" style="font-size:13px;color:var(--mu)">載入方案中…</div></div>' +
     '<div class="card"><div class="row" style="justify-content:space-between"><div><label>篩選路線</label><select id="vm-rf">' +
     '<option value="">全部學校（' + S.boot.schools.length + '）</option>' +
-    stdRoutes.map(function (r) { return '<option value="' + r + '"' + (V.mRoute === r ? ' selected' : '') + '>' + r + '</option>'; }).join('') +
+    activeRoutes.map(function (r) { return '<option value="' + h(r) + '"' + (V.mRoute === r ? ' selected' : '') + '>' + h(r) + '</option>'; }).join('') +
     '<option value="__NONE__"' + (V.mRoute === '__NONE__' ? ' selected' : '') + '>未設定路線</option></select></div>' +
     '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
     '<button type="button" class="btn s" id="vm-exp">📤 匯出 Excel</button>' +
@@ -2475,7 +2498,7 @@ function viewSchools() {
       '<div><label>分區 *</label><select id="sc-zone"><option value="A2">A2 山線(項次5)</option><option value="B2">B2 海線(項次6)</option><option value="C2">C2 屯區(項次7)</option><option value="D2">D2 城中(項次8)</option></select></div>' +
       '<div><label>行政區＋校名 *</label><input id="sc-name" placeholder="例：南區臺中高工" style="width:150px"></div>' +
       '<div><label>校名簡稱 *</label><input id="sc-short" placeholder="例：臺中高工" style="width:115px"></div>' +
-      '<div><label>清運路線</label><select id="sc-route"><option value="">（未指定）</option><option value="第一路線">第一路線</option><option value="第二路線">第二路線</option><option value="第三路線">第三路線</option><option value="第四路線">第四路線</option></select></div>' +
+      '<div><label>清運路線</label><select id="sc-route"><option value="">（未指定）</option>' + allRouteNames(true).map(function (r) { return '<option value="' + h(r) + '">' + h(r) + '</option>'; }).join('') + '</select></div>' +
       '<div><label>站序代碼</label><input id="sc-rcode" placeholder="例：南018" style="width:85px"></div>' +
       '<div><label>緯度 lat</label><input id="sc-lat" placeholder="24.1133" style="width:95px"></div>' +
       '<div><label>經度 lng</label><input id="sc-lng" placeholder="120.6615" style="width:100px"></div>' +
