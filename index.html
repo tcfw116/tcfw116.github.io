@@ -2097,11 +2097,6 @@ function viewRouteProgress() {
       '<div><b style="font-size:16px">🚚 ' + h(r.route) + ' 今日清運進度</b> <span style="font-size:12px;color:var(--mu)">（' + roc(r.date) + '｜更新 ' + h(r.updatedAt) + '）</span></div>' +
       '<div><button class="btn s p" id="rt-ref">🔄 重新整理</button></div></div>' +
       '<div style="margin-top:8px">' + vehHtml + '</div>' + routeIncHtml +
-      '<div style="margin-top:10px;display:flex;flex-wrap:wrap;align-items:center;gap:8px">' +
-      '<b>總進度：' + finished + ' / ' + sum.total + ' 校（' + pct + '%）</b>' +
-      '<span class="pill pg">已收運 ' + sum.done + '</span><span class="pill pb">停餐 ' + sum.zero + '</span><span class="pill" style="background:#f1f5f9;color:#475569">待清運 ' + sum.pending + '</span></div>' +
-      '<div class="pbar"><i style="width:' + pct + '%"></i></div>' +
-      (selfMsg ? '<div class="banner ' + (self && (self.state === 'PENDING' || self.state === 'INCIDENT') ? 'dr' : 'ok') + '" style="margin:8px 0 0;padding:8px 12px;font-size:13px">' + selfMsg + '</div>' : '') +
       cpHtml + '</div>' +
       '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><h3 style="margin:0">同路線學校清單（共 ' + r.schools.length + ' 校）</h3>' +
       (self ? '<button class="btn s rt-cards" id="rt-loc">🎯 捲動至本校</button>' : '') + '</div>' +
