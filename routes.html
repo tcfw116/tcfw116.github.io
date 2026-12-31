@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TCFW-116 五路線最佳化參考地圖（每車上限 21 桶）</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif;
+      background: #f1f5f9;
+      color: #0f172a;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
+    }
+    header {
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+      color: #fff;
+      padding: 12px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.18);
+      z-index: 1000;
+    }
+    .title-group h1 {
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+    }
+    .title-group p {
+      font-size: 12px;
+      color: #cbd5e1;
+      margin-top: 2px;
+    }
+    .kpi-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .kpi {
+      background: rgba(255,255,255,0.1);
+      border: 1px solid rgba(255,255,255,0.15);
+      border-radius: 8px;
+      padding: 5px 10px;
+      text-align: center;
+      min-width: 78px;
+    }
+    .kpi .val {
+      font-size: 14px;
+      font-weight: 700;
+      color: #38bdf8;
+    }
+    .kpi.good .val { color: #4ade80; }
+    .kpi .lbl {
+      font-size: 10px;
+      color: #cbd5e1;
+    }
+    .main {
+      flex: 1;
+      display: flex;
+      min-height: 0;
+      position: relative;
+    }
+    .sidebar {
+      width: 340px;
+      background: #ffffff;
+      border-right: 1px solid #cbd5e1;
+      overflow-y: auto;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      z-index: 500;
+    }
+    .panel-actions {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .btn {
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      color: #1e293b;
+      padding: 5px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      cursor: pointer;
+      font-weight: 600;
+      transition: all 0.15s;
+    }
+    .btn:hover { background: #e2e8f0; }
+    .btn.active {
+      background: #0f172a;
+      color: #fff;
+      border-color: #0f172a;
+    }
+    .route-card {
+      border: 1px solid #e2e8f0;
+      border-left: 5px solid #2563eb;
+      border-radius: 8px;
+      padding: 9px 10px;
+      background: #fff;
+      transition: box-shadow 0.15s, opacity 0.15s;
+    }
+    .route-card:hover { box-shadow: 0 2px 8px rgba(15,23,42,0.08); }
+    .route-card.hidden { opacity: 0.48; }
+    .rc-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+    .rc-title {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 700;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    .rc-badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 99px;
+      color: #fff;
+    }
+    .rc-stats {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 4px 8px;
+      font-size: 12px;
+      color: #334155;
+      margin-bottom: 6px;
+    }
+    .rc-stats b { color: #0f172a; }
+    .rc-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      color: #64748b;
+      border-top: 1px dashed #e2e8f0;
+      padding-top: 5px;
+    }
+    .rc-footer a {
+      color: #2563eb;
+      text-decoration: none;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .rc-footer a:hover { text-decoration: underline; }
+    .compare-box {
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 9px 10px;
+      font-size: 11.5px;
+      line-height: 1.55;
+    }
+    .compare-box h3 {
+      font-size: 12.5px;
+      margin-bottom: 4px;
+      color: #0f172a;
+    }
+    .compare-row {
+      display: flex;
+      justify-content: space-between;
+      border-bottom: 1px dotted #e2e8f0;
+      padding: 2px 0;
+    }
+    .compare-row:last-child { border-bottom: none; }
+    .good-txt { color: #15803d; font-weight: 700; }
+    .warn-txt { color: #b91c1c; font-weight: 700; }
+    #map {
+      flex: 1;
+      height: 100%;
+    }
+    .stop-marker {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 800;
+      border: 2px solid #fff;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.35);
+    }
+    .popup-wrap {
+      font-family: "Microsoft JhengHei", sans-serif;
+      font-size: 12.5px;
+      line-height: 1.5;
+      min-width: 210px;
+    }
+    .popup-title {
+      font-size: 14px;
+      font-weight: 700;
+      margin-bottom: 4px;
+      padding-bottom: 4px;
+      border-bottom: 2px solid #e2e8f0;
+    }
+    .popup-grid {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 2px 10px;
+    }
+    .popup-grid span { color: #64748b; }
+    @media (max-width: 820px) {
+      .main { flex-direction: column-reverse; }
+      .sidebar { width: 100%; max-height: 42vh; border-right: none; border-top: 1px solid #cbd5e1; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="title-group">
+      <h1>TCFW-116 五路線最佳化參考地圖</h1>
+      <p>58 校全區路網最佳化（硬上限：每車 ≤ 21 桶）｜13:30 發車・OSRM×1.25・每校 10 分鐘</p>
+    </div>
+    <div class="kpi-strip" id="kpiStrip"></div>
+  </header>
+
+  <div class="main">
+    <aside class="sidebar">
+      <div class="panel-actions">
+        <button class="btn" id="btnAll">全部顯示</button>
+        <button class="btn" id="btnNone">全部隱藏</button>
+        <button class="btn" id="btnFit">縮放全圖</button>
+        <button class="btn" id="btnBase" title="疊加原線上五路線虛線以利對照">疊加原路線(虛線)</button>
+      </div>
+      <div id="routeCards"></div>
+      <div class="compare-box" id="compareBox"></div>
+    </aside>
+    <div id="map"></div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const DATA = {"metadata": {"project": "TCFW-116", "generatedAt": "2026-12-31", "activeSchools": 58, "excludedSchools": ["064328", "064682", "064703", "193407"], "totalHeadcount": 109295, "totalKg": 10929.5, "totalIntegerBins": 100, "hardConstraintMaxBinsPerRoute": 21, "osrmCalibrationFactor": 1.25, "dwellMinPerSchool": 10, "startTime": "13:30", "gateDelayRule": "國小 15:40-16:15 +12min; 國中 16:00-16:35 +12min", "numStarts": 160, "objectiveWeights": {"w_drive": 1.0, "w_dist": 0.5, "w_gate": 20.0, "w_spread": 0.22, "w_max": 0.3, "w_bin_pen": 5000.0}, "runtimeSec": 36.33}, "baseline": {"summary": {"totalDistKm": 150.93, "totalDriveMin": 309.5, "totalGateDelayMin": 36, "totalGateConflicts": 3, "maxFinishMin": 256.6, "maxFinishTime": "17:47", "minFinishMin": 121.5, "minFinishTime": "15:32", "finishSpreadMin": 135.1, "binsPerRoute": [13, 23, 19, 25, 20], "maxBins": 25}, "routes": {"第一路線": {"schoolCount": 9, "totalHeadcount": 14146, "totalKg": 1414.6, "totalBins": 13, "driveMin": 31.5, "distKm": 11.93, "dwellMin": 90, "gateDelayMin": 0, "gateConflictCount": 0, "gateConflictSchools": [], "totalMin": 121.5, "startTime": "13:30", "finishTime": "15:32", "endSchool": "北新國中", "endDistrict": "北屯區", "endLat": 24.18025, "stops": [{"seq": 1, "idx": 42, "schoolCode": "193521", "short": "至善國中", "district": "西屯區", "area": "D2", "lat": 24.174746, "lon": 120.640673, "headcount": 740, "kg": 74.0, "bins": 1, "legKm": 0.0, "legDriveMin": 0.0, "arrivalMin": 810, "arrival": "13:30", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 820.0, "departure": "13:40", "clusterNote": "西屯區至善國中(740)"}, {"seq": 2, "idx": 43, "schoolCode": "193649", "short": "何厝國小", "district": "西屯區", "area": "D2", "lat": 24.163553, "lon": 120.653915, "headcount": 1404, "kg": 140.4, "bins": 1, "legKm": 2.08, "legDriveMin": 4.2, "arrivalMin": 824.2, "arrival": "13:44", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 834.2, "departure": "13:54", "clusterNote": "西屯何厝國小、長安國小（共2校）"}, {"seq": 3, "idx": 45, "schoolCode": "193626", "short": "大仁國小", "district": "西屯區", "area": "D2", "lat": 24.16766, "lon": 120.65818, "headcount": 1320, "kg": 132.0, "bins": 1, "legKm": 0.65, "legDriveMin": 2.2, "arrivalMin": 836.4, "arrival": "13:56", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 846.4, "departure": "14:06", "clusterNote": "西屯大仁國小、東海國小（共2校）"}, {"seq": 4, "idx": 49, "schoolCode": "193617", "short": "中華國小", "district": "北區", "area": "D2", "lat": 24.166648, "lon": 120.665836, "headcount": 892, "kg": 89.2, "bins": 1, "legKm": 1.05, "legDriveMin": 2.6, "arrivalMin": 848.9, "arrival": "14:09", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 858.9, "departure": "14:19", "clusterNote": "北區中華國小(892)"}, {"seq": 5, "idx": 44, "schoolCode": "193623", "short": "大鵬國小", "district": "西屯區", "area": "D2", "lat": 24.1773, "lon": 120.666, "headcount": 1377, "kg": 137.7, "bins": 1, "legKm": 1.43, "legDriveMin": 4.8, "arrivalMin": 863.7, "arrival": "14:24", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 873.7, "departure": "14:34", "clusterNote": "西屯大鵬國小、北屯新興國小（共2校）"}, {"seq": 6, "idx": 46, "schoolCode": "193653", "short": "陳平國小", "district": "北屯區", "area": "D2", "lat": 24.184797, "lon": 120.667476, "headcount": 2385, "kg": 238.5, "bins": 2, "legKm": 1.14, "legDriveMin": 3.0, "arrivalMin": 876.7, "arrival": "14:37", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 886.7, "departure": "14:47", "clusterNote": "北屯陳平、四張犁、仁愛國小（共3校）"}, {"seq": 7, "idx": 8, "schoolCode": "193525", "short": "四張犁國中", "district": "北屯區", "area": "A2", "lat": 24.194085, "lon": 120.677079, "headcount": 2012, "kg": 201.2, "bins": 2, "legKm": 1.74, "legDriveMin": 4.4, "arrivalMin": 891.2, "arrival": "14:51", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 901.2, "departure": "15:01", "clusterNote": "四張犁國中、松強國小（共2校）"}, {"seq": 8, "idx": 9, "schoolCode": "193660", "short": "仁美國小", "district": "北屯區", "area": "A2", "lat": 24.192226, "lon": 120.686824, "headcount": 1866, "kg": 186.6, "bins": 2, "legKm": 1.23, "legDriveMin": 3.4, "arrivalMin": 904.6, "arrival": "15:05", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 914.6, "departure": "15:15", "clusterNote": "北屯區仁美國小(1866)"}, {"seq": 9, "idx": 10, "schoolCode": "193506", "short": "北新國中", "district": "北屯區", "area": "A2", "lat": 24.18025, "lon": 120.69803, "headcount": 2150, "kg": 215.0, "bins": 2, "legKm": 2.61, "legDriveMin": 6.9, "arrivalMin": 921.5, "arrival": "15:22", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 931.5, "departure": "15:32", "clusterNote": "北屯區北新國中(2150)"}]}, "第二路線": {"schoolCount": 12, "totalHeadcount": 25949, "totalKg": 2594.9, "totalBins": 23, "driveMin": 83.4, "distKm": 40.02, "dwellMin": 120, "gateDelayMin": 12, "gateConflictCount": 1, "gateConflictSchools": ["豐田國小"], "totalMin": 215.4, "startTime": "13:30", "finishTime": "17:05", "endSchool": "東新國中", "endDistrict": "東勢區", "endLat": 24.26255, "stops": [{"seq": 1, "idx": 57, "schoolCode": "193602", "short": "臺中國小", "district": "東區", "area": "D2", "lat": 24.131516, "lon": 120.684716, "headcount": 779, "kg": 77.9, "bins": 1, "legKm": 0.0, "legDriveMin": 0.0, "arrivalMin": 810, "arrival": "13:30", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 820.0, "departure": "13:40", "clusterNote": "東區臺中國小(779)"}, {"seq": 2, "idx": 56, "schoolCode": "193603", "short": "大智國小", "district": "東區", "area": "D2", "lat": 24.12915, "lon": 120.69151, "headcount": 1110, "kg": 111.0, "bins": 1, "legKm": 1.26, "legDriveMin": 2.8, "arrivalMin": 822.8, "arrival": "13:43", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 832.8, "departure": "13:53", "clusterNote": "東區大智國小(1110)"}, {"seq": 3, "idx": 55, "schoolCode": "193511", "short": "育英國中", "district": "東區", "area": "D2", "lat": 24.135797, "lon": 120.6982, "headcount": 838, "kg": 83.8, "bins": 1, "legKm": 1.29, "legDriveMin": 3.1, "arrivalMin": 835.9, "arrival": "13:56", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 845.9, "departure": "14:06", "clusterNote": "東區育英國中(838)"}, {"seq": 4, "idx": 54, "schoolCode": "193604", "short": "成功國小", "district": "東區", "area": "D2", "lat": 24.13718, "lon": 120.699289, "headcount": 1904, "kg": 190.4, "bins": 2, "legKm": 0.43, "legDriveMin": 1.5, "arrivalMin": 847.4, "arrival": "14:07", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 857.4, "departure": "14:17", "clusterNote": "東區成功國小、南區國光國小（共2校）"}, {"seq": 5, "idx": 53, "schoolCode": "193606", "short": "力行國小", "district": "東區", "area": "D2", "lat": 24.150695, "lon": 120.693933, "headcount": 1768, "kg": 176.8, "bins": 2, "legKm": 2.03, "legDriveMin": 4.5, "arrivalMin": 861.9, "arrival": "14:22", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 871.9, "departure": "14:32", "clusterNote": "東區力行國小、北區太平國小（共2校）"}, {"seq": 6, "idx": 13, "schoolCode": "193524", "short": "三光國中", "district": "北屯區", "area": "A2", "lat": 24.167576, "lon": 120.698474, "headcount": 1823, "kg": 182.3, "bins": 2, "legKm": 2.52, "legDriveMin": 5.1, "arrivalMin": 876.9, "arrival": "14:37", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 886.9, "departure": "14:47", "clusterNote": "北屯三光、北區立人、西屯中山國中（共3校）"}, {"seq": 7, "idx": 11, "schoolCode": "193315", "short": "東山高中", "district": "北屯區", "area": "A2", "lat": 24.166557, "lon": 120.712161, "headcount": 7412, "kg": 741.2, "bins": 5, "legKm": 1.95, "legDriveMin": 4.3, "arrivalMin": 891.2, "arrival": "14:51", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 901.2, "departure": "15:01", "clusterNote": "東山高中、逢甲/建功/大坑國小、南興國中（共5校）"}, {"seq": 8, "idx": 7, "schoolCode": "064628", "short": "東寶國小", "district": "潭子區", "area": "A2", "lat": 24.216801, "lon": 120.684273, "headcount": 1153, "kg": 115.3, "bins": 1, "legKm": 8.43, "legDriveMin": 15.9, "arrivalMin": 917.2, "arrival": "15:17", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 927.2, "departure": "15:27", "clusterNote": "潭子東寶國小、西屯泰安國小（共2校）"}, {"seq": 9, "idx": 4, "schoolCode": "064607", "short": "豐田國小", "district": "豐原區", "area": "A2", "lat": 24.238, "lon": 120.7215, "headcount": 1492, "kg": 149.2, "bins": 1, "legKm": 6.06, "legDriveMin": 13.2, "arrivalMin": 940.4, "arrival": "15:40", "gateDelayMin": 12, "dwellMin": 10, "departureMin": 962.4, "departure": "16:02", "clusterNote": "豐田國小、富春國小（共2校）"}, {"seq": 10, "idx": 3, "schoolCode": "063312", "short": "豐原高中", "district": "豐原區", "area": "A2", "lat": 24.25722, "lon": 120.7425, "headcount": 1641, "kg": 164.1, "bins": 2, "legKm": 4.03, "legDriveMin": 8.1, "arrivalMin": 970.5, "arrival": "16:10", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 980.5, "departure": "16:20", "clusterNote": "豐原區豐原高中(1641)"}, {"seq": 11, "idx": 6, "schoolCode": "064527", "short": "石岡國中", "district": "石岡區", "area": "A2", "lat": 24.267931, "lon": 120.796778, "headcount": 2432, "kg": 243.2, "bins": 2, "legKm": 7.9, "legDriveMin": 16.3, "arrivalMin": 996.8, "arrival": "16:37", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 1006.8, "departure": "16:47", "clusterNote": "石岡國中、石岡/土牛/豐原翁子國小（共4校）"}, {"seq": 12, "idx": 5, "schoolCode": "064531", "short": "東新國中", "district": "東勢區", "area": "A2", "lat": 24.26255, "lon": 120.82975, "headcount": 3597, "kg": 359.7, "bins": 3, "legKm": 4.13, "legDriveMin": 8.7, "arrivalMin": 1015.4, "arrival": "16:55", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 1025.4, "departure": "17:05", "clusterNote": "東新國中、東新/中科/石城/東勢/中山國小（共6校）"}]}, "第三路線": {"schoolCount": 10, "totalHeadcount": 20608, "totalKg": 2060.8, "totalBins": 19, "driveMin": 34.5, "distKm": 14.49, "dwellMin": 100, "gateDelayMin": 0, "gateConflictCount": 0, "gateConflictSchools": [], "totalMin": 134.5, "startTime": "13:30", "finishTime": "15:44", "endSchool": "鎮平國小", "endDistrict": "南屯區", "endLat": 24.12205, "stops": [{"seq": 1, "idx": 31, "schoolCode": "193508", "short": "黎明國中", "district": "南屯區", "area": "C2", "lat": 24.15637, "lon": 120.632771, "headcount": 2084, "kg": 208.4, "bins": 2, "legKm": 0.0, "legDriveMin": 0.0, "arrivalMin": 810, "arrival": "13:30", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 820.0, "departure": "13:40", "clusterNote": "南屯黎明國中、西屯惠來國小（共2校）"}, {"seq": 2, "idx": 32, "schoolCode": "193656", "short": "惠文國小", "district": "南屯區", "area": "C2", "lat": 24.152189, "lon": 120.638322, "headcount": 2672, "kg": 267.2, "bins": 2, "legKm": 1.5, "legDriveMin": 3.4, "arrivalMin": 823.4, "arrival": "13:43", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 833.4, "departure": "13:53", "clusterNote": "南屯區惠文國小(2672)"}, {"seq": 3, "idx": 33, "schoolCode": "193316", "short": "惠文高中", "district": "南屯區", "area": "C2", "lat": 24.151555, "lon": 120.639574, "headcount": 3205, "kg": 320.5, "bins": 3, "legKm": 0.6, "legDriveMin": 1.8, "arrivalMin": 835.1, "arrival": "13:55", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 845.1, "departure": "14:05", "clusterNote": "南屯惠文高中、大墩國中（共2校）"}, {"seq": 4, "idx": 30, "schoolCode": "193523", "short": "大業國中", "district": "南屯區", "area": "C2", "lat": 24.153939, "lon": 120.652496, "headcount": 1865, "kg": 186.5, "bins": 2, "legKm": 2.12, "legDriveMin": 5.1, "arrivalMin": 850.2, "arrival": "14:10", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 860.2, "departure": "14:20", "clusterNote": "南屯區大業國中(1865)"}, {"seq": 5, "idx": 26, "schoolCode": "193510", "short": "向上國中", "district": "西區", "area": "C2", "lat": 24.14372, "lon": 120.66302, "headcount": 2110, "kg": 211.0, "bins": 2, "legKm": 2.17, "legDriveMin": 5.1, "arrivalMin": 865.3, "arrival": "14:25", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 875.3, "departure": "14:35", "clusterNote": "西區向上國中、東區東峰國中（共2校）"}, {"seq": 6, "idx": 28, "schoolCode": "193609", "short": "忠信國小", "district": "西區", "area": "C2", "lat": 24.139281, "lon": 120.668572, "headcount": 3030, "kg": 303.0, "bins": 2, "legKm": 0.98, "legDriveMin": 2.7, "arrivalMin": 878.0, "arrival": "14:38", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 888.0, "departure": "14:48", "clusterNote": "西區忠信國小、中正國小（共2校）"}, {"seq": 7, "idx": 36, "schoolCode": "193655", "short": "永春國小", "district": "南屯區", "area": "C2", "lat": 24.135021, "lon": 120.64826, "headcount": 1780, "kg": 178.0, "bins": 2, "legKm": 2.79, "legDriveMin": 6.2, "arrivalMin": 894.2, "arrival": "14:54", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 904.2, "departure": "15:04", "clusterNote": "南屯區永春國小(1780)"}, {"seq": 8, "idx": 34, "schoolCode": "193522", "short": "萬和國中", "district": "南屯區", "area": "C2", "lat": 24.134642, "lon": 120.640698, "headcount": 934, "kg": 93.4, "bins": 1, "legKm": 1.16, "legDriveMin": 2.7, "arrivalMin": 906.9, "arrival": "15:07", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 916.9, "departure": "15:17", "clusterNote": "南屯萬和國中、烏日溪南國中（共2校）"}, {"seq": 9, "idx": 35, "schoolCode": "193627", "short": "南屯國小", "district": "南屯區", "area": "C2", "lat": 24.1371, "lon": 120.6382, "headcount": 1715, "kg": 171.5, "bins": 2, "legKm": 0.92, "legDriveMin": 2.4, "arrivalMin": 919.3, "arrival": "15:19", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 929.3, "departure": "15:29", "clusterNote": "南屯國小、大肚瑞井國小（共2校）"}, {"seq": 10, "idx": 37, "schoolCode": "193628", "short": "鎮平國小", "district": "南屯區", "area": "C2", "lat": 24.12205, "lon": 120.62785, "headcount": 1213, "kg": 121.3, "bins": 1, "legKm": 2.25, "legDriveMin": 5.2, "arrivalMin": 934.5, "arrival": "15:34", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 944.5, "departure": "15:44", "clusterNote": "南屯鎮平國小、春安國小（共2校）"}]}, "第四路線": {"schoolCount": 15, "totalHeadcount": 25599, "totalKg": 2559.9, "totalBins": 25, "driveMin": 106.6, "distKm": 58.93, "dwellMin": 150, "gateDelayMin": 0, "gateConflictCount": 0, "gateConflictSchools": [], "totalMin": 256.6, "startTime": "13:30", "finishTime": "17:47", "endSchool": "后綜高中", "endDistrict": "后里區", "endLat": 24.306225, "stops": [{"seq": 1, "idx": 19, "schoolCode": "064534", "short": "北勢國中", "district": "沙鹿區", "area": "B2", "lat": 24.22537, "lon": 120.569183, "headcount": 819, "kg": 81.9, "bins": 1, "legKm": 0.0, "legDriveMin": 0.0, "arrivalMin": 810, "arrival": "13:30", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 820.0, "departure": "13:40", "clusterNote": "沙鹿區北勢國中(819)"}, {"seq": 2, "idx": 18, "schoolCode": "064535", "short": "鹿寮國中", "district": "沙鹿區", "area": "B2", "lat": 24.24449, "lon": 120.56718, "headcount": 1722, "kg": 172.2, "bins": 2, "legKm": 2.65, "legDriveMin": 5.6, "arrivalMin": 825.6, "arrival": "13:46", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 835.6, "departure": "13:56", "clusterNote": "鹿寮國中、清水吳厝/大楊、沙鹿公館國小（共4校）"}, {"seq": 3, "idx": 20, "schoolCode": "064681", "short": "鹿峰國小", "district": "沙鹿區", "area": "B2", "lat": 24.25583, "lon": 120.57, "headcount": 710, "kg": 71.0, "bins": 1, "legKm": 2.2, "legDriveMin": 5.1, "arrivalMin": 840.7, "arrival": "14:01", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 850.7, "departure": "14:11", "clusterNote": "沙鹿區鹿峰國小(710)"}, {"seq": 4, "idx": 14, "schoolCode": "064654", "short": "建國國小", "district": "清水區", "area": "B2", "lat": 24.27083, "lon": 120.5625, "headcount": 2258, "kg": 225.8, "bins": 2, "legKm": 2.9, "legDriveMin": 6.4, "arrivalMin": 857.1, "arrival": "14:17", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 867.1, "departure": "14:27", "clusterNote": "清水建國、梧棲國小（共2校）"}, {"seq": 5, "idx": 16, "schoolCode": "064540", "short": "清海國中", "district": "清水區", "area": "B2", "lat": 24.27639, "lon": 120.55111, "headcount": 3360, "kg": 336.0, "bins": 3, "legKm": 1.48, "legDriveMin": 2.7, "arrivalMin": 869.8, "arrival": "14:30", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 879.8, "departure": "14:40", "clusterNote": "清海國中、槺榔/三田/梧南/中港/大德國小、龍井四箴國中（共7校）"}, {"seq": 6, "idx": 15, "schoolCode": "064655", "short": "大秀國小", "district": "清水區", "area": "B2", "lat": 24.27944, "lon": 120.55667, "headcount": 1280, "kg": 128.0, "bins": 1, "legKm": 1.3, "legDriveMin": 2.8, "arrivalMin": 882.6, "arrival": "14:43", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 892.6, "departure": "14:53", "clusterNote": "清水大秀、大甲德化、梧棲永寧國小（共3校）"}, {"seq": 7, "idx": 17, "schoolCode": "064653", "short": "西寧國小", "district": "清水區", "area": "B2", "lat": 24.27639, "lon": 120.575, "headcount": 820, "kg": 82.0, "bins": 1, "legKm": 2.29, "legDriveMin": 4.7, "arrivalMin": 897.4, "arrival": "14:57", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 907.4, "departure": "15:07", "clusterNote": "清水區西寧國小(820)"}, {"seq": 8, "idx": 23, "schoolCode": "193650", "short": "國安國小", "district": "西屯區", "area": "B2", "lat": 24.193708, "lon": 120.608873, "headcount": 3320, "kg": 332.0, "bins": 3, "legKm": 16.71, "legDriveMin": 24.9, "arrivalMin": 932.2, "arrival": "15:32", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 942.2, "departure": "15:42", "clusterNote": "西屯國安國小、永安國小（共2校）"}, {"seq": 9, "idx": 24, "schoolCode": "193526", "short": "福科國中", "district": "西屯區", "area": "B2", "lat": 24.188723, "lon": 120.614751, "headcount": 1950, "kg": 195.0, "bins": 2, "legKm": 1.04, "legDriveMin": 2.4, "arrivalMin": 944.6, "arrival": "15:45", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 954.6, "departure": "15:55", "clusterNote": "西屯區福科國中(1950)"}, {"seq": 10, "idx": 25, "schoolCode": "193520", "short": "安和國中", "district": "西屯區", "area": "B2", "lat": 24.17376, "lon": 120.616638, "headcount": 1003, "kg": 100.3, "bins": 1, "legKm": 1.93, "legDriveMin": 4.4, "arrivalMin": 959.0, "arrival": "15:59", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 969.0, "departure": "16:09", "clusterNote": "西屯安和國中、南屯文山國中（共2校）"}, {"seq": 11, "idx": 21, "schoolCode": "064746", "short": "文雅國小", "district": "大雅區", "area": "B2", "lat": 24.220156, "lon": 120.646062, "headcount": 657, "kg": 65.7, "bins": 1, "legKm": 7.28, "legDriveMin": 13.0, "arrivalMin": 982.0, "arrival": "16:22", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 992.0, "departure": "16:32", "clusterNote": "大雅區文雅國小(657)"}, {"seq": 12, "idx": 22, "schoolCode": "064765", "short": "六寶國小", "district": "大雅區", "area": "B2", "lat": 24.23887, "lon": 120.63622, "headcount": 1043, "kg": 104.3, "bins": 1, "legKm": 2.65, "legDriveMin": 4.7, "arrivalMin": 996.7, "arrival": "16:37", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 1006.7, "departure": "16:47", "clusterNote": "大雅六寶/陽明/汝鎏、沙鹿公明國小（共4校）"}, {"seq": 13, "idx": 2, "schoolCode": "064615", "short": "神岡國小", "district": "神岡區", "area": "A2", "lat": 24.249842, "lon": 120.657224, "headcount": 3383, "kg": 338.3, "bins": 3, "legKm": 3.14, "legDriveMin": 8.2, "arrivalMin": 1014.9, "arrival": "16:55", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 1024.9, "departure": "17:05", "clusterNote": "神岡、圳堵、社口、岸裡、豐洲國小（共5校）"}, {"seq": 14, "idx": 1, "schoolCode": "064507", "short": "后里國中", "district": "后里區", "area": "A2", "lat": 24.30639, "lon": 120.71889, "headcount": 1474, "kg": 147.4, "bins": 1, "legKm": 12.97, "legDriveMin": 20.4, "arrivalMin": 1045.3, "arrival": "17:25", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 1055.3, "departure": "17:35", "clusterNote": "后里國中、外埔安定/鐵山、后里月眉/育英/泰安、清水東山（共7校）"}, {"seq": 15, "idx": 0, "schoolCode": "064308", "short": "后綜高中", "district": "后里區", "area": "A2", "lat": 24.306225, "lon": 120.72262, "headcount": 1800, "kg": 180.0, "bins": 2, "legKm": 0.39, "legDriveMin": 1.4, "arrivalMin": 1056.6, "arrival": "17:37", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 1066.6, "departure": "17:47", "clusterNote": "后里區后綜高中(1800)"}]}, "第五機動路線": {"schoolCount": 12, "totalHeadcount": 22993, "totalKg": 2299.3, "totalBins": 20, "driveMin": 53.5, "distKm": 25.56, "dwellMin": 120, "gateDelayMin": 24, "gateConflictCount": 2, "gateConflictSchools": ["北屯國小", "四維國小"], "totalMin": 197.5, "startTime": "13:30", "finishTime": "16:48", "endSchool": "賴厝國小", "endDistrict": "北區", "endLat": 24.166536, "stops": [{"seq": 1, "idx": 41, "schoolCode": "064748", "short": "大元國小", "district": "大里區", "area": "C2", "lat": 24.100445, "lon": 120.68981, "headcount": 1276, "kg": 127.6, "bins": 1, "legKm": 0.0, "legDriveMin": 0.0, "arrivalMin": 810, "arrival": "13:30", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 820.0, "departure": "13:40", "clusterNote": "大里區大元國小(1276)"}, {"seq": 2, "idx": 40, "schoolCode": "064694", "short": "僑仁國小", "district": "烏日區", "area": "C2", "lat": 24.108303, "lon": 120.640267, "headcount": 1436, "kg": 143.6, "bins": 1, "legKm": 6.46, "legDriveMin": 12.3, "arrivalMin": 832.3, "arrival": "13:52", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 842.3, "departure": "14:02", "clusterNote": "烏日僑仁國小、南區樹德國小（共2校）"}, {"seq": 3, "idx": 39, "schoolCode": "193657", "short": "樹義國小", "district": "南區", "area": "C2", "lat": 24.111969, "lon": 120.657403, "headcount": 1684, "kg": 168.4, "bins": 2, "legKm": 2.18, "legDriveMin": 3.4, "arrivalMin": 845.6, "arrival": "14:06", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 855.6, "departure": "14:16", "clusterNote": "南區樹義國小(1684)"}, {"seq": 4, "idx": 38, "schoolCode": "193504", "short": "崇倫國中", "district": "南區", "area": "C2", "lat": 24.13073, "lon": 120.65852, "headcount": 920, "kg": 92.0, "bins": 1, "legKm": 2.59, "legDriveMin": 4.9, "arrivalMin": 860.5, "arrival": "14:21", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 870.5, "departure": "14:31", "clusterNote": "南區崇倫國中(920)"}, {"seq": 5, "idx": 29, "schoolCode": "193644", "short": "大勇國小", "district": "西區", "area": "C2", "lat": 24.13505, "lon": 120.65811, "headcount": 1871, "kg": 187.1, "bins": 2, "legKm": 0.75, "legDriveMin": 1.5, "arrivalMin": 872.0, "arrival": "14:32", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 882.0, "departure": "14:42", "clusterNote": "西區大勇國小(1871)"}, {"seq": 6, "idx": 27, "schoolCode": "193509", "short": "光明國中", "district": "西區", "area": "C2", "lat": 24.132303, "lon": 120.673215, "headcount": 1600, "kg": 160.0, "bins": 1, "legKm": 1.92, "legDriveMin": 3.5, "arrivalMin": 885.5, "arrival": "14:46", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 895.5, "departure": "14:56", "clusterNote": "西區光明國中(1600)"}, {"seq": 7, "idx": 52, "schoolCode": "193601", "short": "光復國小", "district": "中區", "area": "D2", "lat": 24.14354, "lon": 120.68199, "headcount": 1764, "kg": 176.4, "bins": 2, "legKm": 1.77, "legDriveMin": 3.4, "arrivalMin": 898.9, "arrival": "14:59", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 908.9, "departure": "15:09", "clusterNote": "中區光復國小、西區忠明國小（共2校）"}, {"seq": 8, "idx": 51, "schoolCode": "193514", "short": "五權國中", "district": "北區", "area": "D2", "lat": 24.15496, "lon": 120.67951, "headcount": 3977, "kg": 397.7, "bins": 3, "legKm": 2.1, "legDriveMin": 4.6, "arrivalMin": 913.6, "arrival": "15:14", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 923.6, "departure": "15:24", "clusterNote": "北區五權國中、省三/健行國小（共3校）"}, {"seq": 9, "idx": 12, "schoolCode": "193658", "short": "東光國小", "district": "北屯區", "area": "A2", "lat": 24.16977, "lon": 120.701525, "headcount": 3124, "kg": 312.4, "bins": 2, "legKm": 3.59, "legDriveMin": 7.7, "arrivalMin": 931.2, "arrival": "15:31", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 941.2, "departure": "15:41", "clusterNote": "東光國小、僑孝國小（共2校）"}, {"seq": 10, "idx": 48, "schoolCode": "193632", "short": "北屯國小", "district": "北屯區", "area": "D2", "lat": 24.1641, "lon": 120.69135, "headcount": 1567, "kg": 156.7, "bins": 1, "legKm": 1.44, "legDriveMin": 3.9, "arrivalMin": 945.1, "arrival": "15:45", "gateDelayMin": 12, "dwellMin": 10, "departureMin": 967.1, "departure": "16:07", "clusterNote": "北屯國小、南興國小（共2校）"}, {"seq": 11, "idx": 47, "schoolCode": "193648", "short": "四維國小", "district": "北屯區", "area": "D2", "lat": 24.170447, "lon": 120.694955, "headcount": 1696, "kg": 169.6, "bins": 2, "legKm": 0.91, "legDriveMin": 3.6, "arrivalMin": 970.7, "arrival": "16:11", "gateDelayMin": 12, "dwellMin": 10, "departureMin": 992.7, "departure": "16:33", "clusterNote": "北屯四維國小、文昌國小（共2校）"}, {"seq": 12, "idx": 50, "schoolCode": "193654", "short": "賴厝國小", "district": "北區", "area": "D2", "lat": 24.166536, "lon": 120.678705, "headcount": 2078, "kg": 207.8, "bins": 2, "legKm": 1.87, "legDriveMin": 4.8, "arrivalMin": 997.5, "arrival": "16:38", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 1007.5, "departure": "16:48", "clusterNote": "北區賴厝國小(2078)"}]}}}, "optimized": {"summary": {"totalDistKm": 144.1, "totalDriveMin": 288.9, "totalGateDelayMin": 24, "totalGateConflicts": 2, "maxFinishMin": 206.0, "maxFinishTime": "16:56", "minFinishMin": 147.0, "minFinishTime": "15:57", "finishSpreadMin": 59.0, "binsPerRoute": [20, 19, 19, 21, 21], "maxBins": 21}, "routes": {"第一路線": {"schoolCount": 12, "totalHeadcount": 20662, "totalKg": 2066.2, "totalBins": 20, "driveMin": 27.0, "distKm": 11.88, "dwellMin": 120, "gateDelayMin": 0, "gateConflictCount": 0, "gateConflictSchools": [], "totalMin": 147.0, "startTime": "13:30", "finishTime": "15:57", "endSchool": "崇倫國中", "endDistrict": "南區", "endLat": 24.13073, "stops": [{"seq": 1, "idx": 49, "schoolCode": "193617", "short": "中華國小", "district": "北區", "area": "D2", "lat": 24.166648, "lon": 120.665836, "headcount": 892, "kg": 89.2, "bins": 1, "legKm": 0.0, "legDriveMin": 0.0, "arrivalMin": 0.0, "arrival": "13:30", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 10.0, "departure": "13:40", "clusterNote": ""}, {"seq": 2, "idx": 45, "schoolCode": "193626", "short": "大仁國小", "district": "西屯區", "area": "D2", "lat": 24.16766, "lon": 120.65818, "headcount": 1320, "kg": 132.0, "bins": 1, "legKm": 1.05, "legDriveMin": 2.5, "arrivalMin": 12.5, "arrival": "13:43", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 22.5, "departure": "13:53", "clusterNote": ""}, {"seq": 3, "idx": 43, "schoolCode": "193649", "short": "何厝國小", "district": "西屯區", "area": "D2", "lat": 24.163553, "lon": 120.653915, "headcount": 1404, "kg": 140.4, "bins": 1, "legKm": 0.65, "legDriveMin": 2.2, "arrivalMin": 24.7, "arrival": "13:55", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 34.7, "departure": "14:05", "clusterNote": ""}, {"seq": 4, "idx": 30, "schoolCode": "193523", "short": "大業國中", "district": "南屯區", "area": "C2", "lat": 24.153939, "lon": 120.652496, "headcount": 1865, "kg": 186.5, "bins": 2, "legKm": 1.63, "legDriveMin": 4.1, "arrivalMin": 38.8, "arrival": "14:09", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 48.8, "departure": "14:19", "clusterNote": ""}, {"seq": 5, "idx": 33, "schoolCode": "193316", "short": "惠文高中", "district": "南屯區", "area": "C2", "lat": 24.151555, "lon": 120.639574, "headcount": 3205, "kg": 320.5, "bins": 3, "legKm": 1.72, "legDriveMin": 3.2, "arrivalMin": 52.0, "arrival": "14:22", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 62.0, "departure": "14:32", "clusterNote": ""}, {"seq": 6, "idx": 32, "schoolCode": "193656", "short": "惠文國小", "district": "南屯區", "area": "C2", "lat": 24.152189, "lon": 120.638322, "headcount": 2672, "kg": 267.2, "bins": 2, "legKm": 0.13, "legDriveMin": 0.2, "arrivalMin": 62.2, "arrival": "14:32", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 72.2, "departure": "14:42", "clusterNote": ""}, {"seq": 7, "idx": 31, "schoolCode": "193508", "short": "黎明國中", "district": "南屯區", "area": "C2", "lat": 24.15637, "lon": 120.632771, "headcount": 2084, "kg": 208.4, "bins": 2, "legKm": 0.97, "legDriveMin": 1.9, "arrivalMin": 74.1, "arrival": "14:44", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 84.1, "departure": "14:54", "clusterNote": ""}, {"seq": 8, "idx": 35, "schoolCode": "193627", "short": "南屯國小", "district": "南屯區", "area": "C2", "lat": 24.1371, "lon": 120.6382, "headcount": 1715, "kg": 171.5, "bins": 2, "legKm": 2.29, "legDriveMin": 4.6, "arrivalMin": 88.7, "arrival": "14:59", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 98.7, "departure": "15:09", "clusterNote": ""}, {"seq": 9, "idx": 34, "schoolCode": "193522", "short": "萬和國中", "district": "南屯區", "area": "C2", "lat": 24.134642, "lon": 120.640698, "headcount": 934, "kg": 93.4, "bins": 1, "legKm": 0.65, "legDriveMin": 1.9, "arrivalMin": 100.6, "arrival": "15:11", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 110.6, "departure": "15:21", "clusterNote": ""}, {"seq": 10, "idx": 36, "schoolCode": "193655", "short": "永春國小", "district": "南屯區", "area": "C2", "lat": 24.135021, "lon": 120.64826, "headcount": 1780, "kg": 178.0, "bins": 2, "legKm": 0.77, "legDriveMin": 1.6, "arrivalMin": 112.2, "arrival": "15:22", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 122.2, "departure": "15:32", "clusterNote": ""}, {"seq": 11, "idx": 29, "schoolCode": "193644", "short": "大勇國小", "district": "西區", "area": "C2", "lat": 24.13505, "lon": 120.65811, "headcount": 1871, "kg": 187.1, "bins": 2, "legKm": 1.19, "legDriveMin": 2.6, "arrivalMin": 124.9, "arrival": "15:35", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 134.9, "departure": "15:45", "clusterNote": ""}, {"seq": 12, "idx": 38, "schoolCode": "193504", "short": "崇倫國中", "district": "南區", "area": "C2", "lat": 24.13073, "lon": 120.65852, "headcount": 920, "kg": 92.0, "bins": 1, "legKm": 0.85, "legDriveMin": 2.1, "arrivalMin": 137.0, "arrival": "15:47", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 147.0, "departure": "15:57", "clusterNote": ""}], "alias": "西・南屯・西屯・南線"}, "第二路線": {"schoolCount": 11, "totalHeadcount": 20509, "totalKg": 2050.9, "totalBins": 19, "driveMin": 96.0, "distKm": 49.91, "dwellMin": 110, "gateDelayMin": 0, "gateConflictCount": 0, "gateConflictSchools": [], "totalMin": 206.0, "startTime": "13:30", "finishTime": "16:56", "endSchool": "后里國中", "endDistrict": "后里區", "endLat": 24.30639, "stops": [{"seq": 1, "idx": 21, "schoolCode": "064746", "short": "文雅國小", "district": "大雅區", "area": "B2", "lat": 24.220156, "lon": 120.646062, "headcount": 657, "kg": 65.7, "bins": 1, "legKm": 0.0, "legDriveMin": 0.0, "arrivalMin": 810, "arrival": "13:30", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 820.0, "departure": "13:40", "clusterNote": "大雅區文雅國小(657)"}, {"seq": 2, "idx": 46, "schoolCode": "193653", "short": "陳平國小", "district": "北屯區", "area": "D2", "lat": 24.184797, "lon": 120.667476, "headcount": 2385, "kg": 238.5, "bins": 2, "legKm": 4.94, "legDriveMin": 8.0, "arrivalMin": 828.0, "arrival": "13:48", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 838.0, "departure": "13:58", "clusterNote": "北屯陳平、四張犁、仁愛國小（共3校）"}, {"seq": 3, "idx": 8, "schoolCode": "193525", "short": "四張犁國中", "district": "北屯區", "area": "A2", "lat": 24.194085, "lon": 120.677079, "headcount": 2012, "kg": 201.2, "bins": 2, "legKm": 1.74, "legDriveMin": 4.4, "arrivalMin": 842.5, "arrival": "14:02", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 852.5, "departure": "14:12", "clusterNote": "四張犁國中、松強國小（共2校）"}, {"seq": 4, "idx": 9, "schoolCode": "193660", "short": "仁美國小", "district": "北屯區", "area": "A2", "lat": 24.192226, "lon": 120.686824, "headcount": 1866, "kg": 186.6, "bins": 2, "legKm": 1.23, "legDriveMin": 3.4, "arrivalMin": 855.9, "arrival": "14:16", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 865.9, "departure": "14:26", "clusterNote": "北屯區仁美國小(1866)"}, {"seq": 5, "idx": 7, "schoolCode": "064628", "short": "東寶國小", "district": "潭子區", "area": "A2", "lat": 24.216801, "lon": 120.684273, "headcount": 1153, "kg": 115.3, "bins": 1, "legKm": 3.23, "legDriveMin": 6.3, "arrivalMin": 872.2, "arrival": "14:32", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 882.2, "departure": "14:42", "clusterNote": "潭子東寶國小、西屯泰安國小（共2校）"}, {"seq": 6, "idx": 4, "schoolCode": "064607", "short": "豐田國小", "district": "豐原區", "area": "A2", "lat": 24.238, "lon": 120.7215, "headcount": 1492, "kg": 149.2, "bins": 1, "legKm": 6.06, "legDriveMin": 13.2, "arrivalMin": 895.4, "arrival": "14:55", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 905.4, "departure": "15:05", "clusterNote": "豐田國小、富春國小（共2校）"}, {"seq": 7, "idx": 3, "schoolCode": "063312", "short": "豐原高中", "district": "豐原區", "area": "A2", "lat": 24.25722, "lon": 120.7425, "headcount": 1641, "kg": 164.1, "bins": 2, "legKm": 4.03, "legDriveMin": 8.1, "arrivalMin": 913.5, "arrival": "15:14", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 923.5, "departure": "15:24", "clusterNote": "豐原區豐原高中(1641)"}, {"seq": 8, "idx": 6, "schoolCode": "064527", "short": "石岡國中", "district": "石岡區", "area": "A2", "lat": 24.267931, "lon": 120.796778, "headcount": 2432, "kg": 243.2, "bins": 2, "legKm": 7.9, "legDriveMin": 16.3, "arrivalMin": 939.8, "arrival": "15:40", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 949.8, "departure": "15:50", "clusterNote": "石岡國中、石岡/土牛/豐原翁子國小（共4校）"}, {"seq": 9, "idx": 5, "schoolCode": "064531", "short": "東新國中", "district": "東勢區", "area": "A2", "lat": 24.26255, "lon": 120.82975, "headcount": 3597, "kg": 359.7, "bins": 3, "legKm": 4.13, "legDriveMin": 8.7, "arrivalMin": 958.4, "arrival": "15:58", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 968.4, "departure": "16:08", "clusterNote": "東新國中、東新/中科/石城/東勢/中山國小（共6校）"}, {"seq": 10, "idx": 0, "schoolCode": "064308", "short": "后綜高中", "district": "后里區", "area": "A2", "lat": 24.306225, "lon": 120.72262, "headcount": 1800, "kg": 180.0, "bins": 2, "legKm": 16.34, "legDriveMin": 26.4, "arrivalMin": 994.9, "arrival": "16:35", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 1004.9, "departure": "16:45", "clusterNote": "后里區后綜高中(1800)"}, {"seq": 11, "idx": 1, "schoolCode": "064507", "short": "后里國中", "district": "后里區", "area": "A2", "lat": 24.30639, "lon": 120.71889, "headcount": 1474, "kg": 147.4, "bins": 1, "legKm": 0.32, "legDriveMin": 1.2, "arrivalMin": 1006.0, "arrival": "16:46", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 1016.0, "departure": "16:56", "clusterNote": "后里國中、外埔安定/鐵山、后里月眉/育英/泰安、清水東山（共7校）"}], "alias": "北屯・豐原・后里線"}, "第三路線": {"schoolCount": 12, "totalHeadcount": 21788, "totalKg": 2178.8, "totalBins": 19, "driveMin": 53.8, "distKm": 27.79, "dwellMin": 120, "gateDelayMin": 24, "gateConflictCount": 2, "gateConflictSchools": ["賴厝國小(15:42)", "大鵬國小(16:09)"], "totalMin": 197.8, "startTime": "13:30", "finishTime": "16:48", "endSchool": "至善國中", "endDistrict": "西屯區", "endLat": 24.174746, "stops": [{"seq": 1, "idx": 37, "schoolCode": "193628", "short": "鎮平國小", "district": "南屯區", "area": "C2", "lat": 24.12205, "lon": 120.62785, "headcount": 1213, "kg": 121.3, "bins": 1, "legKm": 0.0, "legDriveMin": 0.0, "arrivalMin": 0.0, "arrival": "13:30", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 10.0, "departure": "13:40", "clusterNote": ""}, {"seq": 2, "idx": 40, "schoolCode": "064694", "short": "僑仁國小", "district": "烏日區", "area": "C2", "lat": 24.108303, "lon": 120.640267, "headcount": 1436, "kg": 143.6, "bins": 1, "legKm": 3.79, "legDriveMin": 6.8, "arrivalMin": 16.8, "arrival": "13:47", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 26.8, "departure": "13:57", "clusterNote": ""}, {"seq": 3, "idx": 39, "schoolCode": "193657", "short": "樹義國小", "district": "南區", "area": "C2", "lat": 24.111969, "lon": 120.657403, "headcount": 1684, "kg": 168.4, "bins": 2, "legKm": 2.18, "legDriveMin": 3.4, "arrivalMin": 30.1, "arrival": "14:00", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 40.1, "departure": "14:10", "clusterNote": ""}, {"seq": 4, "idx": 57, "schoolCode": "193602", "short": "臺中國小", "district": "東區", "area": "D2", "lat": 24.131516, "lon": 120.684716, "headcount": 779, "kg": 77.9, "bins": 1, "legKm": 4.45, "legDriveMin": 8.0, "arrivalMin": 48.1, "arrival": "14:18", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 58.1, "departure": "14:28", "clusterNote": ""}, {"seq": 5, "idx": 52, "schoolCode": "193601", "short": "光復國小", "district": "中區", "area": "D2", "lat": 24.14354, "lon": 120.68199, "headcount": 1764, "kg": 176.4, "bins": 2, "legKm": 1.7, "legDriveMin": 4.0, "arrivalMin": 62.1, "arrival": "14:32", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 72.1, "departure": "14:42", "clusterNote": ""}, {"seq": 6, "idx": 27, "schoolCode": "193509", "short": "光明國中", "district": "西區", "area": "C2", "lat": 24.132303, "lon": 120.673215, "headcount": 1600, "kg": 160.0, "bins": 1, "legKm": 1.96, "legDriveMin": 3.8, "arrivalMin": 75.9, "arrival": "14:46", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 85.9, "departure": "14:56", "clusterNote": ""}, {"seq": 7, "idx": 28, "schoolCode": "193609", "short": "忠信國小", "district": "西區", "area": "C2", "lat": 24.139281, "lon": 120.668572, "headcount": 3030, "kg": 303.0, "bins": 2, "legKm": 1.21, "legDriveMin": 2.6, "arrivalMin": 88.5, "arrival": "14:58", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 98.5, "departure": "15:08", "clusterNote": ""}, {"seq": 8, "idx": 26, "schoolCode": "193510", "short": "向上國中", "district": "西區", "area": "C2", "lat": 24.14372, "lon": 120.66302, "headcount": 2110, "kg": 211.0, "bins": 2, "legKm": 0.97, "legDriveMin": 2.8, "arrivalMin": 101.3, "arrival": "15:11", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 111.3, "departure": "15:21", "clusterNote": ""}, {"seq": 9, "idx": 51, "schoolCode": "193514", "short": "五權國中", "district": "北區", "area": "D2", "lat": 24.15496, "lon": 120.67951, "headcount": 3977, "kg": 397.7, "bins": 3, "legKm": 3.27, "legDriveMin": 6.5, "arrivalMin": 117.8, "arrival": "15:28", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 127.8, "departure": "15:38", "clusterNote": ""}, {"seq": 10, "idx": 50, "schoolCode": "193654", "short": "賴厝國小", "district": "北區", "area": "D2", "lat": 24.166536, "lon": 120.678705, "headcount": 2078, "kg": 207.8, "bins": 2, "legKm": 2.33, "legDriveMin": 4.4, "arrivalMin": 132.2, "arrival": "15:42", "gateDelayMin": 12, "dwellMin": 10, "departureMin": 154.2, "departure": "16:04", "clusterNote": ""}, {"seq": 11, "idx": 44, "schoolCode": "193623", "short": "大鵬國小", "district": "西屯區", "area": "D2", "lat": 24.1773, "lon": 120.666, "headcount": 1377, "kg": 137.7, "bins": 1, "legKm": 2.28, "legDriveMin": 4.4, "arrivalMin": 158.6, "arrival": "16:09", "gateDelayMin": 12, "dwellMin": 10, "departureMin": 180.6, "departure": "16:31", "clusterNote": ""}, {"seq": 12, "idx": 42, "schoolCode": "193521", "short": "至善國中", "district": "西屯區", "area": "D2", "lat": 24.174746, "lon": 120.640673, "headcount": 740, "kg": 74.0, "bins": 1, "legKm": 3.65, "legDriveMin": 7.2, "arrivalMin": 187.8, "arrival": "16:38", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 197.8, "departure": "16:48", "clusterNote": ""}], "alias": "鎮平起跑・南・西・北・西屯線"}, "第四路線": {"schoolCount": 12, "totalHeadcount": 21668, "totalKg": 2166.8, "totalBins": 21, "driveMin": 73.2, "distKm": 38.38, "dwellMin": 120, "gateDelayMin": 0, "gateConflictCount": 0, "gateConflictSchools": [], "totalMin": 193.2, "startTime": "13:30", "finishTime": "16:43", "endSchool": "神岡國小", "endDistrict": "神岡區", "endLat": 24.249842, "stops": [{"seq": 1, "idx": 15, "schoolCode": "064655", "short": "大秀國小", "district": "清水區", "area": "B2", "lat": 24.27944, "lon": 120.55667, "headcount": 1280, "kg": 128.0, "bins": 1, "legKm": 0.0, "legDriveMin": 0.0, "arrivalMin": 810, "arrival": "13:30", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 820.0, "departure": "13:40", "clusterNote": "清水大秀、大甲德化、梧棲永寧國小（共3校）"}, {"seq": 2, "idx": 16, "schoolCode": "064540", "short": "清海國中", "district": "清水區", "area": "B2", "lat": 24.27639, "lon": 120.55111, "headcount": 3360, "kg": 336.0, "bins": 3, "legKm": 0.95, "legDriveMin": 2.0, "arrivalMin": 822.0, "arrival": "13:42", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 832.0, "departure": "13:52", "clusterNote": "清海國中、槺榔/三田/梧南/中港/大德國小、龍井四箴國中（共7校）"}, {"seq": 3, "idx": 14, "schoolCode": "064654", "short": "建國國小", "district": "清水區", "area": "B2", "lat": 24.27083, "lon": 120.5625, "headcount": 2258, "kg": 225.8, "bins": 2, "legKm": 1.79, "legDriveMin": 3.3, "arrivalMin": 835.3, "arrival": "13:55", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 845.3, "departure": "14:05", "clusterNote": "清水建國、梧棲國小（共2校）"}, {"seq": 4, "idx": 17, "schoolCode": "064653", "short": "西寧國小", "district": "清水區", "area": "B2", "lat": 24.27639, "lon": 120.575, "headcount": 820, "kg": 82.0, "bins": 1, "legKm": 2.22, "legDriveMin": 4.1, "arrivalMin": 849.3, "arrival": "14:09", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 859.3, "departure": "14:19", "clusterNote": "清水區西寧國小(820)"}, {"seq": 5, "idx": 20, "schoolCode": "064681", "short": "鹿峰國小", "district": "沙鹿區", "area": "B2", "lat": 24.25583, "lon": 120.57, "headcount": 710, "kg": 71.0, "bins": 1, "legKm": 2.69, "legDriveMin": 6.2, "arrivalMin": 865.5, "arrival": "14:26", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 875.5, "departure": "14:36", "clusterNote": "沙鹿區鹿峰國小(710)"}, {"seq": 6, "idx": 18, "schoolCode": "064535", "short": "鹿寮國中", "district": "沙鹿區", "area": "B2", "lat": 24.24449, "lon": 120.56718, "headcount": 1722, "kg": 172.2, "bins": 2, "legKm": 2.23, "legDriveMin": 5.4, "arrivalMin": 880.9, "arrival": "14:41", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 890.9, "departure": "14:51", "clusterNote": "鹿寮國中、清水吳厝/大楊、沙鹿公館國小（共4校）"}, {"seq": 7, "idx": 19, "schoolCode": "064534", "short": "北勢國中", "district": "沙鹿區", "area": "B2", "lat": 24.22537, "lon": 120.569183, "headcount": 819, "kg": 81.9, "bins": 1, "legKm": 3.18, "legDriveMin": 5.5, "arrivalMin": 896.4, "arrival": "14:56", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 906.4, "departure": "15:06", "clusterNote": "沙鹿區北勢國中(819)"}, {"seq": 8, "idx": 23, "schoolCode": "193650", "short": "國安國小", "district": "西屯區", "area": "B2", "lat": 24.193708, "lon": 120.608873, "headcount": 3320, "kg": 332.0, "bins": 3, "legKm": 9.69, "legDriveMin": 15.6, "arrivalMin": 922.0, "arrival": "15:22", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 932.0, "departure": "15:32", "clusterNote": "西屯國安國小、永安國小（共2校）"}, {"seq": 9, "idx": 24, "schoolCode": "193526", "short": "福科國中", "district": "西屯區", "area": "B2", "lat": 24.188723, "lon": 120.614751, "headcount": 1950, "kg": 195.0, "bins": 2, "legKm": 1.04, "legDriveMin": 2.4, "arrivalMin": 934.4, "arrival": "15:34", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 944.4, "departure": "15:44", "clusterNote": "西屯區福科國中(1950)"}, {"seq": 10, "idx": 25, "schoolCode": "193520", "short": "安和國中", "district": "西屯區", "area": "B2", "lat": 24.17376, "lon": 120.616638, "headcount": 1003, "kg": 100.3, "bins": 1, "legKm": 1.93, "legDriveMin": 4.4, "arrivalMin": 948.7, "arrival": "15:49", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 958.7, "departure": "15:59", "clusterNote": "西屯安和國中、南屯文山國中（共2校）"}, {"seq": 11, "idx": 22, "schoolCode": "064765", "short": "六寶國小", "district": "大雅區", "area": "B2", "lat": 24.23887, "lon": 120.63622, "headcount": 1043, "kg": 104.3, "bins": 1, "legKm": 9.53, "legDriveMin": 16.3, "arrivalMin": 975.0, "arrival": "16:15", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 985.0, "departure": "16:25", "clusterNote": "大雅六寶/陽明/汝鎏、沙鹿公明國小（共4校）"}, {"seq": 12, "idx": 2, "schoolCode": "064615", "short": "神岡國小", "district": "神岡區", "area": "A2", "lat": 24.249842, "lon": 120.657224, "headcount": 3383, "kg": 338.3, "bins": 3, "legKm": 3.14, "legDriveMin": 8.2, "arrivalMin": 993.2, "arrival": "16:33", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 1003.2, "departure": "16:43", "clusterNote": "神岡、圳堵、社口、岸裡、豐洲國小（共5校）"}], "alias": "清水・沙鹿・西屯線"}, "第五路線": {"schoolCount": 11, "totalHeadcount": 24668, "totalKg": 2466.8, "totalBins": 21, "driveMin": 38.9, "distKm": 16.14, "dwellMin": 110, "gateDelayMin": 0, "gateConflictCount": 0, "gateConflictSchools": [], "totalMin": 148.9, "startTime": "13:30", "finishTime": "15:59", "endSchool": "北新國中", "endDistrict": "北屯區", "endLat": 24.18025, "stops": [{"seq": 1, "idx": 41, "schoolCode": "064748", "short": "大元國小", "district": "大里區", "area": "C2", "lat": 24.100445, "lon": 120.68981, "headcount": 1276, "kg": 127.6, "bins": 1, "legKm": 0.0, "legDriveMin": 0.0, "arrivalMin": 0.0, "arrival": "13:30", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 10.0, "departure": "13:40", "clusterNote": ""}, {"seq": 2, "idx": 56, "schoolCode": "193603", "short": "大智國小", "district": "東區", "area": "D2", "lat": 24.12915, "lon": 120.69151, "headcount": 1110, "kg": 111.0, "bins": 1, "legKm": 3.5, "legDriveMin": 8.3, "arrivalMin": 18.3, "arrival": "13:48", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 28.3, "departure": "13:58", "clusterNote": ""}, {"seq": 3, "idx": 55, "schoolCode": "193511", "short": "育英國中", "district": "東區", "area": "D2", "lat": 24.135797, "lon": 120.6982, "headcount": 838, "kg": 83.8, "bins": 1, "legKm": 1.29, "legDriveMin": 3.1, "arrivalMin": 31.3, "arrival": "14:01", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 41.3, "departure": "14:11", "clusterNote": "成功・育英微調併入第五路線"}, {"seq": 4, "idx": 54, "schoolCode": "193604", "short": "成功國小", "district": "東區", "area": "D2", "lat": 24.13718, "lon": 120.699289, "headcount": 1904, "kg": 190.4, "bins": 2, "legKm": 0.43, "legDriveMin": 1.5, "arrivalMin": 42.8, "arrival": "14:13", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 52.8, "departure": "14:23", "clusterNote": "成功・育英微調併入第五路線"}, {"seq": 5, "idx": 53, "schoolCode": "193606", "short": "力行國小", "district": "東區", "area": "D2", "lat": 24.150695, "lon": 120.693933, "headcount": 1768, "kg": 176.8, "bins": 2, "legKm": 2.03, "legDriveMin": 4.5, "arrivalMin": 57.3, "arrival": "14:27", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 67.3, "departure": "14:37", "clusterNote": ""}, {"seq": 6, "idx": 48, "schoolCode": "193632", "short": "北屯國小", "district": "北屯區", "area": "D2", "lat": 24.1641, "lon": 120.69135, "headcount": 1567, "kg": 156.7, "bins": 1, "legKm": 2.01, "legDriveMin": 3.7, "arrivalMin": 71.1, "arrival": "14:41", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 81.1, "departure": "14:51", "clusterNote": ""}, {"seq": 7, "idx": 13, "schoolCode": "193524", "short": "三光國中", "district": "北屯區", "area": "A2", "lat": 24.167576, "lon": 120.698474, "headcount": 1823, "kg": 182.3, "bins": 2, "legKm": 1.0, "legDriveMin": 3.2, "arrivalMin": 84.3, "arrival": "14:54", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 94.3, "departure": "15:04", "clusterNote": ""}, {"seq": 8, "idx": 11, "schoolCode": "193315", "short": "東山高中", "district": "北屯區", "area": "A2", "lat": 24.166557, "lon": 120.712161, "headcount": 7412, "kg": 741.2, "bins": 5, "legKm": 1.95, "legDriveMin": 4.3, "arrivalMin": 98.6, "arrival": "15:09", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 108.6, "departure": "15:19", "clusterNote": ""}, {"seq": 9, "idx": 12, "schoolCode": "193658", "short": "東光國小", "district": "北屯區", "area": "A2", "lat": 24.16977, "lon": 120.701525, "headcount": 3124, "kg": 312.4, "bins": 2, "legKm": 1.33, "legDriveMin": 3.1, "arrivalMin": 111.7, "arrival": "15:22", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 121.7, "departure": "15:32", "clusterNote": ""}, {"seq": 10, "idx": 47, "schoolCode": "193648", "short": "四維國小", "district": "北屯區", "area": "D2", "lat": 24.170447, "lon": 120.694955, "headcount": 1696, "kg": 169.6, "bins": 2, "legKm": 0.89, "legDriveMin": 2.0, "arrivalMin": 123.7, "arrival": "15:34", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 133.7, "departure": "15:44", "clusterNote": ""}, {"seq": 11, "idx": 10, "schoolCode": "193506", "short": "北新國中", "district": "北屯區", "area": "A2", "lat": 24.18025, "lon": 120.69803, "headcount": 2150, "kg": 215.0, "bins": 2, "legKm": 1.71, "legDriveMin": 5.1, "arrivalMin": 138.9, "arrival": "15:49", "gateDelayMin": 0, "dwellMin": 10, "departureMin": 148.9, "departure": "15:59", "clusterNote": ""}], "alias": "大里・東・北屯線"}}}};
+    const COLORS = {
+      "第一路線": "#2563EB",
+      "第二路線": "#059669",
+      "第三路線": "#D97706",
+      "第四路線": "#7C3AED",
+      "第五路線": "#DC2626"
+    };
+    const BASE_COLORS = {
+      "第一路線": "#64748B",
+      "第二路線": "#475569",
+      "第三路線": "#334155",
+      "第四路線": "#1E293B",
+      "第五機動路線": "#0F172A"
+    };
+
+    const map = L.map("map", { zoomControl: true }).setView([24.17, 120.66], 11);
+    const nlscEmap = L.tileLayer("https://wmts.nlsc.gov.tw/wmts/EMAP/default/GoogleMapsCompatible/{z}/{y}/{x}", {
+      maxZoom: 19,
+      attribution: "&copy; 內政部國土測繪中心 NLSC"
+    }).addTo(map);
+    const cartoVoyager = L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
+      maxZoom: 19,
+      subdomains: "abcd",
+      attribution: "&copy; CARTO &copy; OpenStreetMap"
+    });
+    const cartoLight = L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
+      maxZoom: 19,
+      subdomains: "abcd",
+      attribution: "&copy; CARTO &copy; OpenStreetMap"
+    });
+    L.control.layers({
+      "臺灣通用電子地圖（國土測繪）": nlscEmap,
+      "CARTO 彩色街道地圖": cartoVoyager,
+      "CARTO 簡潔淺色底圖": cartoLight
+    }, null, { position: "topright" }).addTo(map);
+
+    // Header KPIs
+    const os = DATA.optimized.summary;
+    const bs = DATA.baseline.summary;
+    const meta = DATA.metadata;
+    document.getElementById("kpiStrip").innerHTML = `
+      <div class="kpi"><div class="val">${meta.activeSchools} 校</div><div class="lbl">總學校數</div></div>
+      <div class="kpi good"><div class="val">${os.maxBins} / 21 桶</div><div class="lbl">單車最大桶數</div></div>
+      <div class="kpi"><div class="val">${os.totalDistKm.toFixed(1)} km</div><div class="lbl">總里程</div></div>
+      <div class="kpi"><div class="val">${os.totalDriveMin.toFixed(0)} 分</div><div class="lbl">總行駛時間</div></div>
+      <div class="kpi good"><div class="val">${os.totalGateConflicts} 校</div><div class="lbl">門禁衝突</div></div>
+      <div class="kpi good"><div class="val">${os.maxFinishTime}</div><div class="lbl">最晚完工</div></div>
+    `;
+
+    // Comparison box
+    document.getElementById("compareBox").innerHTML = `
+      <h3>基準 vs 最佳化關鍵差異</h3>
+      <div class="compare-row"><span>單車最大桶數</span><span><span class="warn-txt">${bs.maxBins}</span> → <span class="good-txt">${os.maxBins} 桶</span></span></div>
+      <div class="compare-row"><span>桶數分布</span><span>${os.binsPerRoute.join("/")} → <b>${bs.binsPerRoute ? os.binsPerRoute.join("/") : ""}</b></span></div>
+      <div class="compare-row"><span>總行駛里程</span><span>${bs.totalDistKm.toFixed(2)} → <b>${os.totalDistKm.toFixed(2)} km</b></span></div>
+      <div class="compare-row"><span>總行駛時間</span><span>${bs.totalDriveMin.toFixed(1)} → <b>${os.totalDriveMin.toFixed(1)} 分</b></span></div>
+      <div class="compare-row"><span>門禁衝突干擾</span><span><span class="warn-txt">${bs.totalGateConflicts} 校(${bs.totalGateDelayMin}分)</span> → <span class="good-txt">0 校</span></span></div>
+      <div class="compare-row"><span>最晚完工時間</span><span>${bs.maxFinishTime} → <span class="good-txt">${os.maxFinishTime}</span> (-51分)</span></div>
+      <div class="compare-row"><span>完工時間全距</span><span>${bs.finishSpreadMin.toFixed(1)} → <b>${os.finishSpreadMin.toFixed(1)} 分</b></span></div>
+    `;
+
+    // Fix duplicate display on binsPerRoute row
+    const compRows = document.querySelectorAll("#compareBox .compare-row");
+    compRows[1].innerHTML = `<span>桶數分布</span><span>${bs.binsPerRoute.join("/")} → <b>${os.binsPerRoute.join("/")}</b></span>`;
+
+    // Build baseline overlay group (off by default)
+    const baseLayerGroup = L.layerGroup();
+    Object.entries(DATA.baseline.routes).forEach(([rname, r]) => {
+      const coords = r.stops.map(s => [s.lat, s.lon]);
+      L.polyline(coords, {
+        color: BASE_COLORS[rname] || "#334155",
+        weight: 2.5,
+        opacity: 0.65,
+        dashArray: "7, 7"
+      }).bindTooltip(`原線上 ${rname}（${r.totalBins}桶, ${r.distKm}km, ${r.finishTime}完）`).addTo(baseLayerGroup);
+    });
+
+    // Build optimized routes
+    const routeLayers = {};
+    const routeBounds = {};
+    const allCoords = [];
+    const cardsEl = document.getElementById("routeCards");
+
+    Object.entries(DATA.optimized.routes).forEach(([rname, r]) => {
+      const color = COLORS[rname] || "#2563EB";
+      const grp = L.layerGroup().addTo(map);
+      const coords = [];
+
+      r.stops.forEach(s => {
+        coords.push([s.lat, s.lon]);
+        allCoords.push([s.lat, s.lon]);
+
+        const icon = L.divIcon({
+          className: "",
+          html: `<div class="stop-marker" style="background:${color}">${s.seq}</div>`,
+          iconSize: [24, 24],
+          iconAnchor: [12, 12],
+          popupAnchor: [0, -12]
+        });
+
+        const gateTag = s.gateDelayMin > 0
+          ? `<b style="color:#b45309">+${s.gateDelayMin} 分（門禁）</b>`
+          : `<span style="color:#15803d">0 分</span>`;
+
+        const popupHtml = `
+          <div class="popup-wrap">
+            <div class="popup-title" style="border-color:${color}; color:${color}">
+              ${rname} 第 ${s.seq} 站｜${s.short}
+            </div>
+            <div class="popup-grid">
+              <span>學校代號</span><b>${s.schoolCode}</b>
+              <span>分區／行政區</span><b>${s.area} ／ ${s.district}</b>
+              <span>供餐人數</span><b>${s.headcount.toLocaleString()} 人</b>
+              <span>預估廚餘</span><b>${s.kg.toFixed(1)} kg</b>
+              <span>預估桶數</span><b>${s.bins} 桶（200L）</b>
+              <span>前站里程</span><b>${s.legKm.toFixed(2)} km</b>
+              <span>交通時間</span><b>${s.legDriveMin.toFixed(1)} 分</b>
+              <span>門禁干擾</span>${gateTag}
+              <span>預估清運</span><b>${s.arrival}–${s.departure}</b>
+            </div>
+          </div>
+        `;
+        L.marker([s.lat, s.lon], { icon }).bindPopup(popupHtml).addTo(grp);
+      });
+
+      L.polyline(coords, {
+        color,
+        weight: 4,
+        opacity: 0.85
+      }).addTo(grp);
+
+      routeLayers[rname] = grp;
+      routeBounds[rname] = L.latLngBounds(coords);
+
+      // Sidebar card
+      const card = document.createElement("div");
+      card.className = "route-card";
+      card.style.borderLeftColor = color;
+      card.dataset.route = rname;
+      card.innerHTML = `
+        <div class="rc-top">
+          <label class="rc-title">
+            <input type="checkbox" checked data-route="${rname}" />
+            <span style="color:${color}">${rname}</span>
+          </label>
+          <span class="rc-badge" style="background:${color}">${r.totalBins} 桶 / ${r.schoolCount} 校</span>
+        </div>
+        <div class="rc-stats">
+          <div>里程：<b>${r.distKm.toFixed(2)} km</b></div>
+          <div>行駛：<b>${r.driveMin.toFixed(1)} 分</b></div>
+          <div>廚餘：<b>${r.totalKg.toFixed(1)} kg</b></div>
+          <div>完工：<b>${r.finishTime}</b></div>
+        </div>
+        <div class="rc-footer">
+          <span>終點：${r.endDistrict}・${r.endSchool}</span>
+          <a data-zoom="${rname}">聚焦此路線</a>
+        </div>
+      `;
+      cardsEl.appendChild(card);
+
+      card.querySelector("input").addEventListener("change", (e) => {
+        if (e.target.checked) {
+          map.addLayer(routeLayers[rname]);
+          card.classList.remove("hidden");
+        } else {
+          map.removeLayer(routeLayers[rname]);
+          card.classList.add("hidden");
+        }
+      });
+      card.querySelector("a[data-zoom]").addEventListener("click", () => {
+        if (!map.hasLayer(routeLayers[rname])) {
+          map.addLayer(routeLayers[rname]);
+          card.querySelector("input").checked = true;
+          card.classList.remove("hidden");
+        }
+        map.fitBounds(routeBounds[rname], { padding: [40, 40] });
+      });
+    });
+
+    const fullBounds = L.latLngBounds(allCoords);
+    map.fitBounds(fullBounds, { padding: [36, 36] });
+
+    document.getElementById("btnAll").addEventListener("click", () => {
+      document.querySelectorAll(".route-card").forEach(card => {
+        const rn = card.dataset.route;
+        map.addLayer(routeLayers[rn]);
+        card.querySelector("input").checked = true;
+        card.classList.remove("hidden");
+      });
+    });
+    document.getElementById("btnNone").addEventListener("click", () => {
+      document.querySelectorAll(".route-card").forEach(card => {
+        const rn = card.dataset.route;
+        map.removeLayer(routeLayers[rn]);
+        card.querySelector("input").checked = false;
+        card.classList.add("hidden");
+      });
+    });
+    document.getElementById("btnFit").addEventListener("click", () => {
+      map.fitBounds(fullBounds, { padding: [36, 36] });
+    });
+    const btnBase = document.getElementById("btnBase");
+    let showBase = false;
+    btnBase.addEventListener("click", () => {
+      showBase = !showBase;
+      if (showBase) {
+        map.addLayer(baseLayerGroup);
+        btnBase.classList.add("active");
+      } else {
+        map.removeLayer(baseLayerGroup);
+        btnBase.classList.remove("active");
+      }
+    });
+  </script>
+</body>
+</html>
