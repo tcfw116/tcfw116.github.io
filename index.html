@@ -1463,10 +1463,28 @@ function viewStatus() {
                 (carList.length ? '<div style="display:flex;flex-wrap:wrap;gap:6px">' + carList.map(function (c) { return '<span class="pill pb">🚚 ' + h(c) + '</span>'; }).join('') + '</div>' : '<div style="font-size:13px;color:var(--mu)">當日無出勤車號紀錄。</div>') +
                 '<div style="font-size:12px;color:var(--mu);margin-top:6px">※ 歷史日期僅顯示當日完成度與出勤車號，不顯示即時車載。</div>';
             }
-            var incHtml = g.openIncs.length ? '<div class="warnbar" style="margin-top:12px">🚨 本路線尚有 ' + g.openIncs.length + ' 筆未結案異常：' +
+            var incHtml = g.openIncs.length ? '<div class="warnbar" style="margin-top:10px">🚨 本路線尚有 ' + g.openIncs.length + ' 筆未結案異常：' +
               g.openIncs.map(function (x) { return h(x.time + ' ' + x.label + (x.backupCar ? '（備援車 ' + x.backupCar + '）' : '')); }).join('；') + '</div>' : '';
-            var pendList = g.rows.filter(function (r) { return r.state === 'PENDING'; }).sort(function (a, b) { return (a.routeCode || '').localeCompare(b.routeCode || '', 'zh-Hant'); });
-            var pendHtml = pendList.length ? '<div style="font-size:12.5px;color:var(--mu);margin-top:10px">尚未回報（' + pendList.length + ' 校）：' + pendList.map(function (r) { return h((r.routeCode ? r.routeCode + ' ' : '') + r.short); }).join('、') + '</div>' : '<div style="font-size:12.5px;color:var(--g);font-weight:700;margin-top:10px">✅ 本路線全數學校皆已完成回報</div>';
+            var sortedStops = g.rows.slice().sort(function (a, b) {
+              return (a.routeCode || a.schoolCode || '').localeCompare(b.routeCode || b.schoolCode || '', 'zh-Hant');
+            });
+            var stopsHtml = '<h4 style="margin:12px 0 8px">🏫 路線各校順序與清運時間（共 ' + sortedStops.length + ' 校）</h4>' +
+              '<div style="overflow:auto"><table class="t" style="font-size:12.5px">' +
+              '<tr><th>站序</th><th>學校</th><th>狀態</th><th>桶數／淨重</th><th>清運時間</th><th>車牌</th></tr>' +
+              sortedStops.map(function (r) {
+                var stHtml = ({ DONE: '<span class="pill pg">已收運</span>', ZERO: '<span class="pill pb">停餐 0kg</span>', PENDING: '<span class="pill pr">尚未回報</span>' })[r.state];
+                var qtyHtml = r.state === 'DONE' ? ('<b>' + r.buckets + '</b> 桶 · ' + r.net + ' kg' + (r.warns ? ' <span class="pill pw">⚠️' + r.warns + '</span>' : '')) : '<span style="color:var(--mu)">—</span>';
+                var timeHtml = r.timeRange ? h(r.timeRange) : '<span style="color:var(--mu)">—</span>';
+                var carHtml = (r.cars && r.cars.length) ? r.cars.map(h).join('、') : '<span style="color:var(--mu)">—</span>';
+                return '<tr' + (r.state === 'PENDING' ? ' style="opacity:.78"' : '') + '>' +
+                  '<td style="white-space:nowrap"><b>' + h(r.routeCode || '—') + '</b></td>' +
+                  '<td style="white-space:nowrap">' + h(r.short) + ' <small style="color:var(--mu)">' + h(r.schoolCode) + '</small></td>' +
+                  '<td style="white-space:nowrap">' + stHtml + '</td>' +
+                  '<td style="white-space:nowrap">' + qtyHtml + '</td>' +
+                  '<td style="white-space:nowrap">' + timeHtml + '</td>' +
+                  '<td style="white-space:nowrap">' + carHtml + '</td>' +
+                  '</tr>';
+              }).join('') + '</table></div>';
 
             modal('<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-size:16px">🗺️ ' + h(rn) + '　<span class="pill ' + (isToday ? 'pg' : 'pb') + '">' + (isToday ? '今日即時' : roc(V.date)) + '</span></b><button class="btn s" onclick="closeModal()">關閉</button></div>' +
               '<div style="margin-top:10px;padding:10px 12px;border:1px solid var(--bd);border-radius:10px">' +
@@ -1474,9 +1492,8 @@ function viewStatus() {
               '<span class="pill pg">已收運 ' + g.done + '</span>' + (g.zero ? '<span class="pill pb">停餐 ' + g.zero + '</span>' : '') + '<span class="pill pr">未回報 ' + g.pending + '</span>' +
               '<span style="color:var(--mu)">累計 <b>' + g.buckets + '</b> 桶 · <b>' + g.net.toFixed(1) + '</b> kg</span>' +
               (g.warns ? '<span class="pill pw">⚠️ 警示 ' + g.warns + '</span>' : '') + '</div>' +
-              '<div class="pbar" style="height:8px;margin:8px 0 2px"><i style="width:' + pct + '%"></i></div>' +
-              pendHtml + '</div>' +
-              incHtml + vehHtml +
+              '<div class="pbar" style="height:8px;margin:8px 0 0"><i style="width:' + pct + '%"></i></div></div>' +
+              incHtml + vehHtml + stopsHtml +
               '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px"><button class="btn a" id="rt-flt">🔍 下方表格篩選此路線</button><button class="btn" onclick="closeModal()">關閉</button></div>');
             $('rt-flt').onclick = function () { closeModal(); $('vr').value = rn; run(); };
           };
