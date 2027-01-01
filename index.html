@@ -84,6 +84,15 @@ table.t{width:100%;border-collapse:collapse;font-size:calc(13px * var(--fs))}tab
 .vload.warn{background:var(--wl);border-color:#fb923c;border-left:4px solid var(--w);color:#9a3412}
 .vload.full{background:var(--rl);border-color:var(--r);border-left:4px solid var(--r);color:#991b1b}
 .pbar.w>i{background:var(--w)}.pbar.r>i{background:var(--r)}
+.rt-sum-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:10px}
+.rt-sum{border:1px solid var(--bd);border-left:4px solid var(--b);border-radius:10px;padding:10px 12px;background:var(--card);cursor:pointer;transition:box-shadow .15s,border-color .15s}
+.rt-sum:hover{box-shadow:0 3px 10px rgba(0,0,0,.1);border-color:var(--b)}
+.rt-sum.done{border-left-color:var(--g)}
+.rt-sum.warn{border-left-color:var(--w)}
+.rt-sum.bad{border-left-color:var(--r)}
+.rt-sum.sel{outline:2px solid var(--b);outline-offset:1px}
+.coll-hd{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;user-select:none}
+.coll-hd h3{margin:0}
 /* dark mode */
 body.dark{--g:#15803d;--gl:#14532d;--b:#0284c7;--bl:#0c4a6e;--w:#c2410c;--wl:#431407;--r:#dc2626;--rl:#450a0a;--bd:#334155;--bd2:#475569;--bg:#0f172a;--card:#1e293b;--tx:#f1f5f9;--mu:#94a3b8}
 body.dark .top{background:#020617}
@@ -1290,9 +1299,22 @@ function exportDailyCsv(d) {
     toast('✅ 已匯出 ' + d + ' 全區明細 CSV');
   }, function (e) { toast(msg(e), true); });
 }
+function renderVehicleLoadCardHtml(ld) {
+  var cls = ld.level === 'FULL' ? 'full' : (ld.level === 'WARN' ? 'warn' : (ld.currentBuckets ? 'ok' : ''));
+  var barCls = ld.level === 'FULL' ? 'r' : (ld.level === 'WARN' ? 'w' : '');
+  var badge = ld.level === 'FULL' ? '<span class="pill pr">滿載 ' + ld.pct + '%</span>' : (ld.level === 'WARN' ? '<span class="pill pw">預警 ' + ld.pct + '%</span>' : (ld.currentBuckets ? '<span class="pill pg">清運中</span>' : '<span class="pill pb">空車</span>'));
+  return '<div class="vload ' + cls + '" style="margin:0">' +
+    '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><b>' + h(ld.plate) + ' <small style="font-weight:400">' + h(ld.driverName || '') + '</small></b>' + badge + '</div>' +
+    '<div style="font-size:15px;font-weight:800;margin-top:4px">' + ld.currentBuckets + (ld.maxBuckets ? ' / ' + ld.maxBuckets : '') + ' 桶 · ' + Number(ld.currentNet || 0).toFixed(1) + (ld.maxKg ? ' / ' + ld.maxKg : '') + ' kg</div>' +
+    ((ld.maxBuckets || ld.maxKg) ? '<div class="pbar ' + barCls + '" style="height:6px;margin:5px 0"><i style="width:' + Math.min(100, ld.pct || 0) + '%"></i></div>' : '') +
+    '<div style="font-size:11px;color:var(--mu);margin-top:3px">' + (ld.lastRec ? '最後回報：' + h(ld.lastRec.time) + ' @ ' + h(ld.lastRec.school) : '今日尚無回報') + '｜已卸載 ' + (ld.todayUnloadCount || 0) + ' 趟（' + (ld.todayUnloadBuckets || 0) + ' 桶）</div>' +
+    '</div>';
+}
 function viewStatus() {
   V.date = V.date || todayStr();
-  $('main').innerHTML = '<div class="card"><div class="row"><div><label>日期</label><input type="date" id="vd" value="' + V.date + '"></div><div><label>清運路線</label><select id="vr">' + routeFilterOptsHtml('', '全部路線') + '</select></div><button class="btn p" id="vgo">查詢</button><button class="btn" id="vcsv">📊 匯出當日明細 CSV</button></div></div><div id="v-inc"></div><div id="v-loads"></div><div id="vl"></div>';
+  if (typeof V.loadsOpen === 'undefined') V.loadsOpen = false;
+  if (typeof V.loadsAll === 'undefined') V.loadsAll = false;
+  $('main').innerHTML = '<div class="card"><div class="row"><div><label>日期</label><input type="date" id="vd" value="' + V.date + '"></div><div><label>清運路線</label><select id="vr">' + routeFilterOptsHtml('', '全部路線') + '</select></div><button class="btn p" id="vgo">查詢</button><button class="btn" id="vcsv">📊 匯出當日明細 CSV</button></div></div><div id="v-inc"></div><div id="v-loads"></div><div id="v-routes"></div><div id="vl"></div>';
   var run = function () {
     V.date = $('vd').value;
     var rt = $('vr').value;
@@ -1300,8 +1322,11 @@ function viewStatus() {
     var reqs = [call('schoolStatus', { date: V.date }), call('listIncidents', { date: V.date, includeOpenPast: isToday })];
     if (isToday) reqs.push(call('allVehicleLoads', { date: V.date }));
     Promise.all(reqs).then(function (res) {
-      var rows = res[0] || [], incs = res[1] || [], loads = res[2] || [];
-      // 1. 異常通報警示（含跨日未結案置頂）
+      var allRows = res[0] || [], incs = res[1] || [], loads = res[2] || [];
+      var loadByPlate = {};
+      loads.forEach(function (ld) { loadByPlate[ld.plate] = ld; });
+
+      // 1. 🚨 異常通報（有異常才顯示，含跨日未結案置頂）
       var openIncs = incs.filter(function (x) { return x.status !== 'RESOLVED'; });
       var pastOpenCnt = incs.filter(function (x) { return x.isPastOpen; }).length;
       if (incs.length) {
@@ -1347,24 +1372,119 @@ function viewStatus() {
         });
       } else { $('v-inc').innerHTML = ''; }
 
-      // 2. 即時車載卡片（僅查今日時顯示）
-      if (isToday && loads.length) {
-        $('v-loads').innerHTML = '<div class="card"><h3>🚚 今日即時車載桶數與去化進度</h3><div class="grid">' +
-          loads.map(function (ld) {
-            var cls = ld.level === 'FULL' ? 'full' : (ld.level === 'WARN' ? 'warn' : '');
-            var barCls = ld.level === 'FULL' ? 'r' : (ld.level === 'WARN' ? 'w' : '');
-            var badge = ld.level === 'FULL' ? '<span class="pill pr">滿載 ' + ld.pct + '%</span>' : (ld.level === 'WARN' ? '<span class="pill pw">預警 ' + ld.pct + '%</span>' : (ld.currentBuckets ? '<span class="pill pg">清運中</span>' : '<span class="pill pb">空車</span>'));
-            return '<div class="vload ' + cls + '" style="margin:0">' +
-              '<div style="display:flex;justify-content:space-between;align-items:center"><b>' + h(ld.plate) + ' <small style="font-weight:400">' + h(ld.driverName || '') + '</small></b>' + badge + '</div>' +
-              '<div style="font-size:15px;font-weight:800;margin-top:4px">' + ld.currentBuckets + (ld.maxBuckets ? ' / ' + ld.maxBuckets : '') + ' 桶 · ' + ld.currentNet.toFixed(1) + (ld.maxKg ? ' / ' + ld.maxKg : '') + ' kg</div>' +
-              ((ld.maxBuckets || ld.maxKg) ? '<div class="pbar ' + barCls + '" style="height:6px;margin:5px 0"><i style="width:' + Math.min(100, ld.pct) + '%"></i></div>' : '') +
-              '<div style="font-size:11px;color:var(--mu);margin-top:3px">' + (ld.lastRec ? '最後回報：' + h(ld.lastRec.time) + ' @ ' + h(ld.lastRec.school) : '今日尚無回報') + '｜已卸載 ' + ld.todayUnloadCount + ' 趟（' + ld.todayUnloadBuckets + ' 桶）</div>' +
+      // 2. 🚚 今日即時車載桶數（僅查今日時顯示；可收合、預設收合、預設僅顯示有車載）
+      var renderLoadsBox = function () {
+        if (!isToday || !loads.length) { $('v-loads').innerHTML = ''; return; }
+        var loaded = loads.filter(function (ld) { return Number(ld.currentBuckets || 0) > 0; });
+        var fullCnt = loads.filter(function (ld) { return ld.level === 'FULL'; }).length;
+        var warnCnt = loads.filter(function (ld) { return ld.level === 'WARN'; }).length;
+        var list = V.loadsAll ? loads : loaded;
+        var sumBadges = '<span class="pill ' + (loaded.length ? 'pg' : 'pb') + '">載貨中 ' + loaded.length + ' / ' + loads.length + ' 輛</span>' +
+          (fullCnt ? ' <span class="pill pr">滿載 ' + fullCnt + '</span>' : '') +
+          (warnCnt ? ' <span class="pill pw">預警 ' + warnCnt + '</span>' : '');
+        $('v-loads').innerHTML = '<div class="card">' +
+          '<div class="coll-hd" id="vl-hd"><div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px"><h3>🚚 今日即時車載桶數</h3>' + sumBadges + '</div>' +
+          '<div style="display:flex;align-items:center;gap:10px">' +
+          (V.loadsOpen ? '<label style="display:inline-flex;align-items:center;gap:4px;margin:0;cursor:pointer;font-size:12px" onclick="event.stopPropagation()"><input type="checkbox" id="vl-all"' + (V.loadsAll ? ' checked' : '') + '> 顯示全部車輛（' + loads.length + '）</label>' : '') +
+          '<button type="button" class="btn s" id="vl-tgl">' + (V.loadsOpen ? '▲ 收合' : '▼ 展開') + '</button></div></div>' +
+          (V.loadsOpen ? '<div style="margin-top:10px">' + (list.length ? '<div class="grid">' + list.map(renderVehicleLoadCardHtml).join('') + '</div>' : '<div style="font-size:13px;color:var(--mu);padding:6px 2px">目前無載貨中車輛（勾選右上角「顯示全部車輛」可查看空車與已卸載趟數）</div>') + '</div>' : '') +
+          '</div>';
+        $('vl-hd').onclick = function () { V.loadsOpen = !V.loadsOpen; renderLoadsBox(); };
+        if ($('vl-all')) $('vl-all').onchange = function () { V.loadsAll = this.checked; renderLoadsBox(); };
+      };
+      renderLoadsBox();
+
+      // 3. 🗺️ 今日即時各路線（查歷史日期時亦顯示當日完成度，點擊卡片顯示車號與車載）
+      var byRoute = {}, schoolRouteMap = {};
+      allRows.forEach(function (r) {
+        var rn = r.route || '未分派路線';
+        schoolRouteMap[r.schoolCode] = rn;
+        if (!byRoute[rn]) byRoute[rn] = { route: rn, rows: [], done: 0, zero: 0, pending: 0, warns: 0, buckets: 0, net: 0, cars: [], carSet: {}, latest: null, openIncs: [] };
+        var g = byRoute[rn];
+        g.rows.push(r);
+        if (r.state === 'DONE') g.done++;
+        else if (r.state === 'ZERO') g.zero++;
+        else g.pending++;
+        g.warns += Number(r.warns || 0);
+        g.buckets += Number(r.buckets || 0);
+        g.net = Math.round((g.net + Number(r.net || 0)) * 10) / 10;
+        (r.cars || []).forEach(function (c) { if (c && !g.carSet[c]) { g.carSet[c] = 1; g.cars.push(c); } });
+        if (r.lastTime && (!g.latest || r.lastTime >= g.latest.time)) g.latest = { time: r.lastTime, short: r.short };
+      });
+      openIncs.forEach(function (x) {
+        var rn = (x.scope === 'SCHOOL' ? schoolRouteMap[x.schoolCode] : x.route) || '';
+        if (rn && byRoute[rn]) byRoute[rn].openIncs.push(x);
+      });
+      var orderedRoutes = allRouteNames(false).filter(function (rn) { return !!byRoute[rn]; });
+      Object.keys(byRoute).forEach(function (rn) { if (orderedRoutes.indexOf(rn) < 0) orderedRoutes.push(rn); });
+
+      if (orderedRoutes.length) {
+        var rtTitle = isToday ? '🗺️ 今日即時各路線' : ('🗺️ 各路線清運進度（' + roc(V.date) + '）');
+        var rtHint = isToday ? '點選卡片查看該路線出勤車號與即時車載' : '點選卡片查看該路線當日出勤車號與進度';
+        $('v-routes').innerHTML = '<div class="card">' +
+          '<div style="display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px;margin-bottom:10px"><h3 style="margin:0">' + rtTitle + '</h3><span style="font-size:12px;color:var(--mu)">' + rtHint + '</span></div>' +
+          '<div class="rt-sum-grid">' + orderedRoutes.map(function (rn) {
+            var g = byRoute[rn], total = g.rows.length, fin = g.done + g.zero, pct = total ? Math.round(fin / total * 100) : 0;
+            var cls = (g.openIncs.length ? 'bad' : (g.warns ? 'warn' : (total && fin === total ? 'done' : ''))) + (rt === rn ? ' sel' : '');
+            var barCls = g.openIncs.length ? 'r' : (g.warns ? 'w' : '');
+            var badge = g.openIncs.length ? '<span class="pill pr">🚨 異常 ' + g.openIncs.length + '</span>' : (total && fin === total ? '<span class="pill pg">已完工</span>' : '<span class="pill pb">' + pct + '%</span>');
+            return '<div class="rt-sum ' + cls + '" data-rt-card="' + h(rn) + '">' +
+              '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><b>' + h(rn) + '</b>' + badge + '</div>' +
+              '<div style="font-size:13px;font-weight:800;margin-top:4px">' + fin + ' / ' + total + ' 校 <span style="font-size:12px;font-weight:400;color:var(--mu)">（收運 ' + g.done + (g.zero ? '・停餐 ' + g.zero : '') + '・未回 ' + g.pending + '）</span></div>' +
+              '<div class="pbar ' + barCls + '" style="height:6px;margin:6px 0"><i style="width:' + pct + '%"></i></div>' +
+              '<div style="font-size:11.5px;color:var(--mu);display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap">' +
+              '<span>' + (g.latest ? '最新 ' + h(g.latest.time) + ' ' + h(g.latest.short) : '尚未回報') + '</span>' +
+              (g.warns ? '<span style="color:var(--w);font-weight:700">⚠️ ' + g.warns + '</span>' : '') +
+              '</div>' +
+              (g.cars.length ? '<div style="font-size:11.5px;margin-top:4px;color:var(--b);font-weight:700">🚚 ' + g.cars.map(h).join('、') + '</div>' : '') +
               '</div>';
           }).join('') + '</div></div>';
-      } else { $('v-loads').innerHTML = ''; }
 
-      // 3. 各校出勤表
-      if (rt) rows = rows.filter(function (r) { return r.route === rt; });
+        $('v-routes').querySelectorAll('[data-rt-card]').forEach(function (el) {
+          el.onclick = function () {
+            var rn = el.dataset.rtCard, g = byRoute[rn]; if (!g) return;
+            var total = g.rows.length, fin = g.done + g.zero, pct = total ? Math.round(fin / total * 100) : 0;
+            var carList = g.cars.slice();
+            if (isToday) {
+              g.openIncs.forEach(function (x) {
+                if (x.car && carList.indexOf(x.car) < 0) carList.push(x.car);
+                if (x.backupCar && carList.indexOf(x.backupCar) < 0) carList.push(x.backupCar);
+              });
+            }
+            var vehHtml = '';
+            if (isToday) {
+              var matchedLoads = carList.map(function (c) {
+                return loadByPlate[c] || { plate: c, driverName: '', currentBuckets: 0, maxBuckets: 0, currentNet: 0, maxKg: 0, pct: 0, level: 'OK', lastRec: null, todayUnloadCount: 0, todayUnloadBuckets: 0 };
+              });
+              vehHtml = '<h4 style="margin:12px 0 8px">🚚 路線上出勤車號與即時車載</h4>' +
+                (matchedLoads.length ? '<div class="grid">' + matchedLoads.map(renderVehicleLoadCardHtml).join('') + '</div>' : '<div style="font-size:13px;color:var(--mu);padding:8px 0">此路線今日尚無車輛回報。</div>');
+            } else {
+              vehHtml = '<h4 style="margin:12px 0 8px">🚚 當日出勤車號</h4>' +
+                (carList.length ? '<div style="display:flex;flex-wrap:wrap;gap:6px">' + carList.map(function (c) { return '<span class="pill pb">🚚 ' + h(c) + '</span>'; }).join('') + '</div>' : '<div style="font-size:13px;color:var(--mu)">當日無出勤車號紀錄。</div>') +
+                '<div style="font-size:12px;color:var(--mu);margin-top:6px">※ 歷史日期僅顯示當日完成度與出勤車號，不顯示即時車載。</div>';
+            }
+            var incHtml = g.openIncs.length ? '<div class="warnbar" style="margin-top:12px">🚨 本路線尚有 ' + g.openIncs.length + ' 筆未結案異常：' +
+              g.openIncs.map(function (x) { return h(x.time + ' ' + x.label + (x.backupCar ? '（備援車 ' + x.backupCar + '）' : '')); }).join('；') + '</div>' : '';
+            var pendList = g.rows.filter(function (r) { return r.state === 'PENDING'; }).sort(function (a, b) { return (a.routeCode || '').localeCompare(b.routeCode || '', 'zh-Hant'); });
+            var pendHtml = pendList.length ? '<div style="font-size:12.5px;color:var(--mu);margin-top:10px">尚未回報（' + pendList.length + ' 校）：' + pendList.map(function (r) { return h((r.routeCode ? r.routeCode + ' ' : '') + r.short); }).join('、') + '</div>' : '<div style="font-size:12.5px;color:var(--g);font-weight:700;margin-top:10px">✅ 本路線全數學校皆已完成回報</div>';
+
+            modal('<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-size:16px">🗺️ ' + h(rn) + '　<span class="pill ' + (isToday ? 'pg' : 'pb') + '">' + (isToday ? '今日即時' : roc(V.date)) + '</span></b><button class="btn s" onclick="closeModal()">關閉</button></div>' +
+              '<div style="margin-top:10px;padding:10px 12px;border:1px solid var(--bd);border-radius:10px">' +
+              '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px"><b>完成 ' + fin + ' / ' + total + ' 校（' + pct + '%）</b>' +
+              '<span class="pill pg">已收運 ' + g.done + '</span>' + (g.zero ? '<span class="pill pb">停餐 ' + g.zero + '</span>' : '') + '<span class="pill pr">未回報 ' + g.pending + '</span>' +
+              '<span style="color:var(--mu)">累計 <b>' + g.buckets + '</b> 桶 · <b>' + g.net.toFixed(1) + '</b> kg</span>' +
+              (g.warns ? '<span class="pill pw">⚠️ 警示 ' + g.warns + '</span>' : '') + '</div>' +
+              '<div class="pbar" style="height:8px;margin:8px 0 2px"><i style="width:' + pct + '%"></i></div>' +
+              pendHtml + '</div>' +
+              incHtml + vehHtml +
+              '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px"><button class="btn a" id="rt-flt">🔍 下方表格篩選此路線</button><button class="btn" onclick="closeModal()">關閉</button></div>');
+            $('rt-flt').onclick = function () { closeModal(); $('vr').value = rn; run(); };
+          };
+        });
+      } else { $('v-routes').innerHTML = ''; }
+
+      // 4. 🏫 各校出勤表（58 校明細）
+      var rows = rt ? allRows.filter(function (r) { return r.route === rt; }) : allRows.slice();
       rows.sort(function (a, b) { return (a.route + a.routeCode).localeCompare(b.route + b.routeCode, 'zh-Hant'); });
       var c = { DONE: 0, ZERO: 0, PENDING: 0 }; rows.forEach(function (r) { c[r.state]++; });
       $('vl').innerHTML = '<div class="card"><b>共 ' + rows.length + ' 校</b>　<span class="pill pg">已收運 ' + c.DONE + '</span> <span class="pill pb">停餐 ' + c.ZERO + '</span> <span class="pill pr">尚未回報 ' + c.PENDING + '</span></div>' +
