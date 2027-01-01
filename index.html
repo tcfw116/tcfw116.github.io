@@ -1399,7 +1399,7 @@ function viewStatus() {
       allRows.forEach(function (r) {
         var rn = r.route || '未分派路線';
         schoolRouteMap[r.schoolCode] = rn;
-        if (!byRoute[rn]) byRoute[rn] = { route: rn, rows: [], done: 0, zero: 0, pending: 0, warns: 0, buckets: 0, net: 0, cars: [], carSet: {}, latest: null, openIncs: [] };
+        if (!byRoute[rn]) byRoute[rn] = { route: rn, rows: [], done: 0, zero: 0, pending: 0, warns: 0, buckets: 0, estBuckets: 0, net: 0, cars: [], carSet: {}, latest: null, openIncs: [] };
         var g = byRoute[rn];
         g.rows.push(r);
         if (r.state === 'DONE') g.done++;
@@ -1407,6 +1407,7 @@ function viewStatus() {
         else g.pending++;
         g.warns += Number(r.warns || 0);
         g.buckets += Number(r.buckets || 0);
+        g.estBuckets += Number(r.estBuckets || 0);
         g.net = Math.round((g.net + Number(r.net || 0)) * 10) / 10;
         (r.cars || []).forEach(function (c) { if (c && !g.carSet[c]) { g.carSet[c] = 1; g.cars.push(c); } });
         if (r.lastTime && (!g.latest || r.lastTime >= g.latest.time)) g.latest = { time: r.lastTime, short: r.short };
@@ -1470,15 +1471,25 @@ function viewStatus() {
             });
             var stopsHtml = '<h4 style="margin:12px 0 8px">🏫 路線各校順序與清運時間（共 ' + sortedStops.length + ' 校）</h4>' +
               '<div style="overflow:auto"><table class="t" style="font-size:12.5px">' +
-              '<tr><th>站序</th><th>學校</th><th>狀態</th><th>桶數／淨重</th><th>清運時間</th><th>車牌</th></tr>' +
+              '<tr><th>站序</th><th>學校</th><th>預計桶數</th><th>狀態</th><th>實收桶數／淨重</th><th>清運時間</th><th>' + (isToday ? '車牌（目前車載）' : '車牌') + '</th></tr>' +
               sortedStops.map(function (r) {
                 var stHtml = ({ DONE: '<span class="pill pg">已收運</span>', ZERO: '<span class="pill pb">停餐 0kg</span>', PENDING: '<span class="pill pr">尚未回報</span>' })[r.state];
+                var estVal = Number(r.estBuckets || 0);
+                var estHtml = estVal > 0 ? (estVal + ' 桶') : '<span style="color:var(--mu)">—</span>';
                 var qtyHtml = r.state === 'DONE' ? ('<b>' + r.buckets + '</b> 桶 · ' + r.net + ' kg' + (r.warns ? ' <span class="pill pw">⚠️' + r.warns + '</span>' : '')) : '<span style="color:var(--mu)">—</span>';
                 var timeHtml = r.timeRange ? h(r.timeRange) : '<span style="color:var(--mu)">—</span>';
-                var carHtml = (r.cars && r.cars.length) ? r.cars.map(h).join('、') : '<span style="color:var(--mu)">—</span>';
+                var carHtml = (r.cars && r.cars.length) ? r.cars.map(function (c) {
+                  if (!isToday) return h(c);
+                  var ld = loadByPlate[c];
+                  if (!ld) return h(c);
+                  var ldTxt = ld.currentBuckets + (ld.maxBuckets ? '/' + ld.maxBuckets : '') + '桶';
+                  var ldColor = ld.level === 'FULL' ? 'var(--r)' : (ld.level === 'WARN' ? 'var(--w)' : 'var(--g)');
+                  return '<b>' + h(c) + '</b> <span style="color:' + ldColor + ';font-weight:700">(' + ldTxt + ')</span>';
+                }).join('、') : '<span style="color:var(--mu)">—</span>';
                 return '<tr' + (r.state === 'PENDING' ? ' style="opacity:.78"' : '') + '>' +
                   '<td style="white-space:nowrap"><b>' + h(r.routeCode || '—') + '</b></td>' +
                   '<td style="white-space:nowrap">' + h(r.short) + ' <small style="color:var(--mu)">' + h(r.schoolCode) + '</small></td>' +
+                  '<td style="white-space:nowrap;text-align:center">' + estHtml + '</td>' +
                   '<td style="white-space:nowrap">' + stHtml + '</td>' +
                   '<td style="white-space:nowrap">' + qtyHtml + '</td>' +
                   '<td style="white-space:nowrap">' + timeHtml + '</td>' +
@@ -1490,7 +1501,7 @@ function viewStatus() {
               '<div style="margin-top:10px;padding:10px 12px;border:1px solid var(--bd);border-radius:10px">' +
               '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px"><b>完成 ' + fin + ' / ' + total + ' 校（' + pct + '%）</b>' +
               '<span class="pill pg">已收運 ' + g.done + '</span>' + (g.zero ? '<span class="pill pb">停餐 ' + g.zero + '</span>' : '') + '<span class="pill pr">未回報 ' + g.pending + '</span>' +
-              '<span style="color:var(--mu)">累計 <b>' + g.buckets + '</b> 桶 · <b>' + g.net.toFixed(1) + '</b> kg</span>' +
+              '<span style="color:var(--mu)">實收 <b>' + g.buckets + '</b>' + (g.estBuckets ? ' / 預計 <b>' + g.estBuckets + '</b>' : '') + ' 桶 · <b>' + g.net.toFixed(1) + '</b> kg</span>' +
               (g.warns ? '<span class="pill pw">⚠️ 警示 ' + g.warns + '</span>' : '') + '</div>' +
               '<div class="pbar" style="height:8px;margin:8px 0 0"><i style="width:' + pct + '%"></i></div></div>' +
               incHtml + vehHtml + stopsHtml +
@@ -1782,16 +1793,18 @@ function vmRenderRoutes() {
     '<button type="button" class="btn s a" id="vm-imp">📥 匯入 Excel</button>' +
     '<input type="file" id="vm-imp-file" accept=".xlsx,.xls" style="display:none">' +
     '<button class="btn p" id="vm-rsave">💾 儲存路線變更</button></div></div></div>' +
-    '<div class="card"><div style="overflow:auto"><table class="t"><tr><th>分區（項次）</th><th>學校</th><th>路線車次</th><th>站序代碼</th></tr>' +
+    '<div class="card"><div style="overflow:auto"><table class="t"><tr><th>分區（項次）</th><th>學校</th><th>路線車次</th><th>站序代碼</th><th>預計桶數</th></tr>' +
     (schools.map(function (s) {
       var cur = s.route || '';
       var extra = (cur && stdRoutes.indexOf(cur) < 0) ? '<option value="' + h(cur) + '" selected>' + h(cur) + '</option>' : '';
+      var eb = (s.estBuckets !== undefined && s.estBuckets !== null) ? String(s.estBuckets) : '';
       return '<tr data-sc="' + h(s.schoolCode) + '"><td>' + h(s.zone) + '（' + h(s.item) + '）</td><td>' + h(s.schoolCode) + ' <b>' + h(s.short) + '</b></td>' +
         '<td><select class="vm-rs" data-prev="' + h(cur) + '"><option value="">（未設定）</option>' +
         stdRoutes.map(function (r) { return '<option value="' + r + '"' + (cur === r ? ' selected' : '') + '>' + r + '</option>'; }).join('') +
         extra + '<option value="__CUSTOM__">＋ 自訂路線…</option></select></td>' +
-        '<td><input class="vm-rc" value="' + h(s.routeCode || '') + '" placeholder="例：屯001" style="width:100px"></td></tr>';
-    }).join('') || '<tr><td colspan="4" style="color:var(--mu)">無符合學校</td></tr>') + '</table></div></div>';
+        '<td><input class="vm-rc" value="' + h(s.routeCode || '') + '" placeholder="例：屯001" style="width:100px"></td>' +
+        '<td><input type="number" min="0" max="50" step="1" class="vm-eb" value="' + h(eb) + '" placeholder="桶數" style="width:70px"></td></tr>';
+    }).join('') || '<tr><td colspan="5" style="color:var(--mu)">無符合學校</td></tr>') + '</table></div></div>';
 
   var drawPlanBar = function (plans) {
     var bar = $('rp-bar'); if (!bar) return;
@@ -1981,14 +1994,17 @@ function vmRenderRoutes() {
     $('vm-body').querySelectorAll('tr[data-sc]').forEach(function (tr) {
       var code = tr.dataset.sc, sc = byCode[code];
       var rt = tr.querySelector('.vm-rs').value, rc = tr.querySelector('.vm-rc').value.trim();
-      if (sc && (String(sc.route || '') !== rt || String(sc.routeCode || '') !== rc)) {
-        items.push({ schoolCode: code, route: rt, routeCode: rc });
+      var eb = tr.querySelector('.vm-eb').value.trim();
+      var origEb = (sc && sc.estBuckets !== undefined && sc.estBuckets !== null) ? String(sc.estBuckets) : '';
+      if (sc && (String(sc.route || '') !== rt || String(sc.routeCode || '') !== rc || origEb !== eb)) {
+        items.push({ schoolCode: code, route: rt, routeCode: rc, estBuckets: eb });
       }
     });
-    if (!items.length) return toast('沒有路線變更');
-    call('updateSchoolRoutes', { items: items }).then(function () {
-      items.forEach(function (it) { if (byCode[it.schoolCode]) { byCode[it.schoolCode].route = it.route; byCode[it.schoolCode].routeCode = it.routeCode; } });
-      toast('已儲存 ' + items.length + ' 校路線'); vmRenderRoutes();
+    if (!items.length) return toast('沒有路線或預計桶數變更');
+    call('updateSchoolRoutes', { items: items }).then(function (updated) {
+      if (Array.isArray(updated)) S.boot.schools = updated;
+      else items.forEach(function (it) { if (byCode[it.schoolCode]) { byCode[it.schoolCode].route = it.route; byCode[it.schoolCode].routeCode = it.routeCode; byCode[it.schoolCode].estBuckets = Number(it.estBuckets || 0); } });
+      toast('已儲存 ' + items.length + ' 校路線／預計桶數'); vmRenderRoutes();
     }, function (e) { toast(msg(e), true); });
   };
 }
@@ -2581,7 +2597,7 @@ function viewSchools() {
   call('listSchools').then(function (rows) {
     var syncBoot = function (list) {
       S.boot.schools = list.filter(function (s) { return s.active === 'TRUE' && s.schoolCode; }).map(function (s) {
-        return { schoolCode: s.schoolCode, zone: s.zone, item: s.item, name: s.name, short: s.short, lat: s.lat === '' ? null : Number(s.lat), lng: s.lng === '' ? null : Number(s.lng), route: s.route || '', routeCode: s.routeCode || '' };
+        return { schoolCode: s.schoolCode, zone: s.zone, item: s.item, name: s.name, short: s.short, lat: s.lat === '' ? null : Number(s.lat), lng: s.lng === '' ? null : Number(s.lng), route: s.route || '', routeCode: s.routeCode || '', estBuckets: Number(s.estBuckets || 0) };
       });
     };
     syncBoot(rows);
@@ -2593,14 +2609,14 @@ function viewSchools() {
       });
       var activeCnt = rows.filter(function (s) { return s.active === 'TRUE'; }).length;
       if ($('sc-cnt')) $('sc-cnt').textContent = '啟用 ' + activeCnt + ' 校 / 共 ' + rows.length + ' 校';
-      $('sc-tbl').innerHTML = '<table class="t"><tr><th>代號</th><th>分區</th><th>學校名稱</th><th>路線／站序</th><th>座標</th><th>狀態</th><th>操作</th></tr>' +
+      $('sc-tbl').innerHTML = '<table class="t"><tr><th>代號</th><th>分區</th><th>學校名稱</th><th>路線／站序</th><th>預計桶數</th><th>座標</th><th>狀態</th><th>操作</th></tr>' +
         (list.map(function (s) {
           var on = s.active === 'TRUE';
-          return '<tr><td><b>' + h(s.schoolCode) + '</b></td><td>' + h(s.zone) + '（項次' + h(s.item) + '）</td><td><b>' + h(s.short) + '</b> <small style="color:var(--mu)">' + h(s.name) + '</small></td><td>' + (s.route ? h(s.route) + ' <b>' + h(s.routeCode) + '</b>' : '<span style="color:var(--mu)">未排定</span>') + '</td><td style="font-size:11px;color:var(--mu)">' + (s.lat && s.lng ? h(s.lat) + ', ' + h(s.lng) : '未填') + '</td><td>' +
+          return '<tr><td><b>' + h(s.schoolCode) + '</b></td><td>' + h(s.zone) + '（項次' + h(s.item) + '）</td><td><b>' + h(s.short) + '</b> <small style="color:var(--mu)">' + h(s.name) + '</small></td><td>' + (s.route ? h(s.route) + ' <b>' + h(s.routeCode) + '</b>' : '<span style="color:var(--mu)">未排定</span>') + '</td><td style="text-align:center">' + (Number(s.estBuckets || 0) ? (Number(s.estBuckets) + ' 桶') : '<span style="color:var(--mu)">—</span>') + '</td><td style="font-size:11px;color:var(--mu)">' + (s.lat && s.lng ? h(s.lat) + ', ' + h(s.lng) : '未填') + '</td><td>' +
             (on ? '<span class="pill pg">啟用</span>' : '<span class="pill pr">停用</span>') + '</td><td style="white-space:nowrap">' +
             '<button class="btn s" data-se="' + h(s.schoolCode) + '">✏️ 編輯</button> ' +
             '<button class="btn s ' + (on ? 'd' : 'p') + '" data-st="' + h(s.schoolCode) + '">' + (on ? '停用' : '啟用') + '</button></td></tr>';
-        }).join('') || '<tr><td colspan="7" style="color:var(--mu)">無符合學校</td></tr>') + '</table>';
+        }).join('') || '<tr><td colspan="8" style="color:var(--mu)">無符合學校</td></tr>') + '</table>';
       $('sc-tbl').querySelectorAll('button[data-se]').forEach(function (b) {
         b.onclick = function () {
           var s = rows.filter(function (x) { return x.schoolCode === b.dataset.se; })[0]; if (!s) return;
@@ -2609,6 +2625,7 @@ function viewSchools() {
           $('sc-name').value = s.name; $('sc-short').value = s.short;
           $('sc-lat').value = s.lat; $('sc-lng').value = s.lng;
           $('sc-route').value = s.route; $('sc-rcode').value = s.routeCode;
+          $('sc-eb').value = (s.estBuckets !== undefined && s.estBuckets !== null) ? s.estBuckets : '';
           $('sc-note').value = s.note; $('sc-act').checked = s.active === 'TRUE';
           $('sc-mode').textContent = '編輯中：' + s.schoolCode + ' ' + s.short;
           $('sc-code').focus();
@@ -2622,7 +2639,7 @@ function viewSchools() {
           if (!confirm('確定' + (next ? '啟用' : '停用') + '學校 ' + s.schoolCode + ' ' + s.short + '？')) return;
           call('saveSchool', {
             origCode: s.schoolCode, schoolCode: s.schoolCode, zone: s.zone, name: s.name, short: s.short,
-            lat: s.lat, lng: s.lng, route: s.route, routeCode: s.routeCode, note: s.note, active: next, autoAccount: false
+            lat: s.lat, lng: s.lng, route: s.route, routeCode: s.routeCode, estBuckets: s.estBuckets, note: s.note, active: next, autoAccount: false
           }).then(function (r) { rows = r.schools; syncBoot(rows); toast('已' + (next ? '啟用' : '停用')); render(); }, function (e) { toast(msg(e), true); });
         };
       });
@@ -2637,6 +2654,7 @@ function viewSchools() {
       '<div><label>校名簡稱 *</label><input id="sc-short" placeholder="例：臺中高工" style="width:115px"></div>' +
       '<div><label>清運路線</label><select id="sc-route"><option value="">（未指定）</option>' + allRouteNames(true).map(function (r) { return '<option value="' + h(r) + '">' + h(r) + '</option>'; }).join('') + '</select></div>' +
       '<div><label>站序代碼</label><input id="sc-rcode" placeholder="例：南018" style="width:85px"></div>' +
+      '<div><label>預計桶數</label><input type="number" min="0" max="50" step="1" id="sc-eb" placeholder="例：2" style="width:76px"></div>' +
       '<div><label>緯度 lat</label><input id="sc-lat" placeholder="24.1133" style="width:95px"></div>' +
       '<div><label>經度 lng</label><input id="sc-lng" placeholder="120.6615" style="width:100px"></div>' +
       '<div style="flex:1;min-width:130px"><label>備註</label><input id="sc-note" style="width:100%"></div>' +
@@ -2651,7 +2669,7 @@ function viewSchools() {
     var clearForm = function () {
       editOrig = ''; $('sc-mode').textContent = '';
       $('sc-code').value = ''; $('sc-zone').value = 'A2'; $('sc-name').value = ''; $('sc-short').value = '';
-      $('sc-route').value = ''; $('sc-rcode').value = ''; $('sc-lat').value = ''; $('sc-lng').value = '';
+      $('sc-route').value = ''; $('sc-rcode').value = ''; $('sc-eb').value = ''; $('sc-lat').value = ''; $('sc-lng').value = '';
       $('sc-note').value = ''; $('sc-act').checked = true; $('sc-auto').checked = true;
     };
     $('sc-rst').onclick = clearForm;
@@ -2661,7 +2679,7 @@ function viewSchools() {
       call('saveSchool', {
         origCode: editOrig, schoolCode: $('sc-code').value, zone: $('sc-zone').value,
         name: $('sc-name').value, short: $('sc-short').value, route: $('sc-route').value,
-        routeCode: $('sc-rcode').value, lat: $('sc-lat').value, lng: $('sc-lng').value,
+        routeCode: $('sc-rcode').value, estBuckets: $('sc-eb').value, lat: $('sc-lat').value, lng: $('sc-lng').value,
         note: $('sc-note').value, active: $('sc-act').checked, autoAccount: $('sc-auto').checked
       }).then(function (r) {
         $('sc-save').disabled = false;
